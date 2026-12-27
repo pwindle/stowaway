@@ -218,7 +218,10 @@ func TestReviewUnixRootSource(t *testing.T) {
 		t.Skip("Unix only")
 	}
 	r := testRepo(t, storage.NewMem())
-	src := t.TempDir()
+	src, err := filepath.EvalSymlinks(t.TempDir()) // on macOS /var is a link to /private/var
+	if err != nil {
+		t.Fatal(err)
+	}
 	write(t, filepath.Join(src, "f"), []byte("x"))
 	var ex []string // everything but src
 	for dir := src; dir != "/"; dir = filepath.Dir(dir) {
