@@ -167,4 +167,9 @@ Run the tests with `go test ./...`. They need no network and no accounts.
   with their own tool.
 - A mirror of exactly two providers (1+1) stops backing up while one of them is down, because it could not
   keep its promise of two copies. 2+1 goes on.
-- There is no signed installer and no automatic update.
+- The programs are not signed with a certificate yet, so Windows may warn about the installer.
+- The tray icon and updates that install themselves are for Windows only. Elsewhere you are told about new versions.
+
+## License
+
+[MIT](LICENSE)
