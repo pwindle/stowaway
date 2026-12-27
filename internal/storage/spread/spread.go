@@ -59,8 +59,10 @@
 //
 // config and locks/ are the only objects rewritten with new content. Reads of
 // them ask every member and return the valid copy with the newest write stamp,
-// so a member that missed an update does not win. If every member holding the
-// newest copy is unreachable, an older valid copy is returned.
+// so a member that missed an update does not win. They wait for so many members
+// that one of them must have the newest copy, even if an older one is there
+// sooner. Only if every member holding the newest copy fails or times out, an
+// older valid copy is returned.
 //
 // # Availability
 //

@@ -488,10 +488,23 @@ func (s *Spread) newest(ctx context.Context, key string) ([]byte, int64, error) 
 	defer timer.Stop()
 	expired := false
 	begin := time.Now()
-	// With a copy in hand stragglers get HedgeDelay; while members only deny
-	// having one, the others get longer.
+	// The newest write is on at least MinWrite members, so once this many have
+	// answered, one of them has it. Before that a copy in hand may be an old one
+	// from a member that missed the write, however long the others take: they are
+	// waited for until they answer, fail or time out. Then stragglers get
+	// HedgeDelay; while members only deny having a copy, the others get longer.
+	// A member without a config may have been replaced after the write, so for
+	// the config itself only copies count.
+	quorum, copies := s.n-s.o.MinWrite+1, 0
 	enough := func() bool {
-		return expired && (best != nil || (t.missing > 0 && time.Since(begin) >= s.patience()))
+		if best != nil {
+			answered := copies
+			if key != configKey {
+				answered += t.missing
+			}
+			return expired && answered >= quorum
+		}
+		return expired && t.missing > 0 && time.Since(begin) >= s.patience()
 	}
 	for pending := s.n; pending > 0 && !enough(); {
 		select {
@@ -505,6 +518,7 @@ func (s *Spread) newest(ctx context.Context, key string) ([]byte, int64, error) 
 			if r.err == nil {
 				c, err := decodeCopy(r.buf)
 				if err == nil {
+					copies++
 					if best == nil || c.stamp > best.stamp {
 						best = &c
 					}

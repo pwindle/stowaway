@@ -363,6 +363,36 @@ func TestQuickRewrites(t *testing.T) {
 	}
 }
 
+// A member that missed a write and answers first does not win over the others,
+// however slow they are.
+func TestSlowMembersHaveTheNewest(t *testing.T) {
+	for _, l := range simLayouts {
+		x := newCalmSim(t, l)
+		n := len(x.mems)
+		behind := n - x.s.o.MinWrite // how many may miss a write
+		for _, key := range []string{"config", "locks/a"} {
+			put(t, x.s, "config", []byte("older"))
+			put(t, x.s, key, []byte("older"))
+			for _, m := range x.mems[:behind] {
+				m.SetHook(down)
+			}
+			put(t, x.s, key, []byte("newer"))
+			for i, m := range x.mems {
+				m.SetHook(nil)
+				if i >= behind {
+					m.SetHook(func(string, string) error { time.Sleep(20 * x.s.o.HedgeDelay); return nil })
+				}
+			}
+			if got, err := x.s.Get(ctx, key, 0, -1); err != nil || string(got) != "newer" {
+				t.Fatalf("%v %s: %q %v", l, key, got, err)
+			}
+			for _, m := range x.mems {
+				m.SetHook(nil)
+			}
+		}
+	}
+}
+
 // The remains of a write that never reached quorum do not keep a replaced
 // member from being healed.
 func TestHealIgnoresFailedWrites(t *testing.T) {
