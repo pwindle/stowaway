@@ -23,7 +23,8 @@ Do this before the first release: a copy that was built without the key can neve
 
 `dist` then holds `stowaway-setup-<version>-windows-<arch>.exe` to download, the programs that updates load, programs
 for Linux and macOS, and `update.json`. Publish all of them together. With the workflow, pushing a tag such as `v0.2.0`
-does the same and makes a draft release; installed copies hear of it once you publish that draft.
+does the same and makes a draft release; installed copies hear of it once you publish that draft. The tag needs a text:
+its first line is the title, and what follows after an empty line says what is new.
 
 ## Code signing
 

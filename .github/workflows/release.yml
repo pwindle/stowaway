@@ -16,11 +16,20 @@ jobs:
         with:
           node-version: 22
       - run: go test -timeout 30m ./...
+      # What is new: the text of the tag below its first line.
+      - name: Notes
+        shell: bash
+        run: |
+          git fetch --force --depth=1 origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          test "$(git cat-file -t "$GITHUB_REF_NAME")" = tag
+          git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > new.txt
+          grep -q '[^[:space:]]' new.txt # say what is new
+          cat new.txt
       - name: Build
         shell: bash
         env:
           STOWAWAY_RELEASE_KEY: ${{ secrets.STOWAWAY_RELEASE_KEY }}
-        run: go run ./tools/release build -version "${GITHUB_REF_NAME#v}"
+        run: go run ./tools/release build -version "${GITHUB_REF_NAME#v}" -notes "$(cat new.txt)"
       # A draft: nobody gets the update before you have tried it and publish it.
       - name: Draft release
         shell: bash
@@ -29,7 +38,8 @@ jobs:
         run: |
           test -f dist/update.json # without it installed copies would never hear of this version
           v="${GITHUB_REF_NAME#v}"
-          cat > notes.md <<END
+          { cat new.txt; echo; } > notes.md
+          cat >> notes.md <<END
           **Windows:** download \`stowaway-setup-$v-windows-amd64.exe\` and run it (\`arm64\` for computers with an ARM processor).
           It is not signed with a certificate yet, so Windows may warn about it.
 
