@@ -27,7 +27,10 @@ func TestInstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir()) // shortcuts have the long form of names such as RUNNER~1
+	if err != nil {
+		t.Fatal(err)
+	}
 	base := `Software\StowawayTest-` + crypto.RandomHex(8) // never the real entries
 	for _, k := range []string{base, base + `\Run`} {
 		if _, _, err := registry.CreateKey(registry.CURRENT_USER, k, registry.ALL_ACCESS); err != nil {

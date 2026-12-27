@@ -128,14 +128,14 @@ func TestReviewUnpluggedMidBackup(t *testing.T) {
 		write(t, filepath.Join(real, "data", fmt.Sprintf("d%02d", i%10), fmt.Sprintf("f%03d", i)), random(20_001, uint64(1000+i)))
 	}
 	var once atomic.Bool
-	m.Hook = func(op, key string) error {
+	m.SetHook(func(op, key string) error {
 		if op == "put" && strings.HasPrefix(key, "data/") && once.CompareAndSwap(false, true) {
 			return os.Remove(link) // the USB plug
 		}
 		return nil
-	}
+	})
 	s2, err := r.Backup(ctx, BackupOptions{Sources: []string{src}, Host: "test", NoDefaultExcludes: true, Readers: 1, Uploads: 1})
-	m.Hook = nil
+	m.SetHook(nil)
 	if err != nil {
 		t.Skip("reported:", err)
 	}
@@ -309,12 +309,12 @@ func TestReviewCancelCrashesProcess(t *testing.T) {
 		r := testRepo(t, m)
 		c, cancel := context.WithCancel(ctx)
 		var puts atomic.Int64
-		m.Hook = func(op, key string) error {
+		m.SetHook(func(op, key string) error {
 			if op == "put" && strings.HasPrefix(key, "data/") && puts.Add(1) == int64(1+round%16) {
 				cancel()
 			}
 			return nil
-		}
+		})
 		r.Backup(c, BackupOptions{Sources: []string{src}, NoDefaultExcludes: true})
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -401,7 +401,7 @@ func TestReviewPruneTwiceDuringBackup(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	m.Hook = func(op, key string) error {
+	m.SetHook(func(op, key string) error {
 		if busy.Load() || op != "put" {
 			return nil
 		}
@@ -416,9 +416,9 @@ func TestReviewPruneTwiceDuringBackup(t *testing.T) {
 			prune() // the next day
 		}
 		return nil
-	}
+	})
 	s := backup(t, b, src)
-	m.Hook = nil
+	m.SetHook(nil)
 	res, err := reopen(t, m).Restore(ctx, RestoreOptions{SnapshotID: s.ID, Target: t.TempDir()})
 	if err != nil || len(res.Errors) > 0 {
 		t.Errorf("a snapshot made minutes ago cannot be read although nothing was deleted yet: %v", err)
@@ -496,12 +496,12 @@ func TestReviewListedSnapshotCannotBeRead(t *testing.T) {
 	backup(t, r, src)
 	write(t, filepath.Join(src, "f"), []byte("newer"))
 	s2 := backup(t, r, src)
-	m.Hook = func(op, key string) error { // the provider lists it, but has lost it
+	m.SetHook(func(op, key string) error { // the provider lists it, but has lost it
 		if op == "get" && key == "snapshots/"+s2.ID {
 			return storage.ErrNotExist
 		}
 		return nil
-	}
+	})
 	r = reopen(t, m)
 	res := must(r.Check(ctx, CheckOptions{ReadData: true}))
 	got, err := snapFile(t, r, "latest", filepath.Join(src, "f"))
@@ -520,12 +520,12 @@ func TestReviewCheckDuringBackup(t *testing.T) {
 	write(t, filepath.Join(other, "x"), []byte("other"))
 	c, b := reopen(t, m), reopen(t, m)
 	var once atomic.Bool
-	m.Hook = func(op, key string) error {
+	m.SetHook(func(op, key string) error {
 		if op == "list" && key == "snapshots/" && once.CompareAndSwap(false, true) {
 			backup(t, b, other) // another computer finishes right now
 		}
 		return nil
-	}
+	})
 	if res := must(c.Check(ctx, CheckOptions{})); !res.OK() {
 		t.Errorf("a healthy backup was called damaged: %v", res.Problems)
 	}
@@ -587,14 +587,14 @@ func TestReviewSecondCopyNotTried(t *testing.T) {
 	src := t.TempDir()
 	write(t, filepath.Join(src, "f"), random(40_000, 5))
 	var once atomic.Bool
-	m.Hook = func(op, key string) error { // two computers store the same file at the same time
+	m.SetHook(func(op, key string) error { // two computers store the same file at the same time
 		if op == "put" && strings.HasPrefix(key, "index/") && once.CompareAndSwap(false, true) {
 			backup(t, b, src)
 		}
 		return nil
-	}
+	})
 	backup(t, a, src)
-	m.Hook = nil
+	m.SetHook(nil)
 	r := reopen(t, m)
 	idx := must(r.loadIndex(ctx, true))
 	for _, ref := range idx.refs {
@@ -670,12 +670,12 @@ func TestReviewConcurrentInit(t *testing.T) {
 	m := storage.NewMem()
 	var once atomic.Bool
 	var secondErr error
-	m.Hook = func(op, key string) error {
+	m.SetHook(func(op, key string) error {
 		if op == "put" && key == "config" && once.CompareAndSwap(false, true) {
 			_, _, secondErr = initWith(ctx, m, InitOptions{Passphrase: "another passphrase 123", KDF: fastKDF}, smallConfig())
 		}
 		return nil
-	}
+	})
 	r, _, err := initWith(ctx, m, InitOptions{Passphrase: pass, KDF: fastKDF}, smallConfig())
 	if err != nil {
 		t.Fatal(err)

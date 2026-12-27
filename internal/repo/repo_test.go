@@ -480,14 +480,14 @@ func crash(t *testing.T, setup func(m *storage.Mem) *Repo, op func(r *Repo) erro
 		r := setup(m)
 		var writes atomic.Int64
 		dead := errors.New("power failure")
-		m.Hook = func(o, key string) error {
+		m.SetHook(func(o, key string) error {
 			if (o == "put" || o == "delete") && writes.Add(1) > n {
 				return dead
 			}
 			return nil
-		}
+		})
 		err := op(r)
-		m.Hook = nil
+		m.SetHook(nil)
 		// The dead process cannot release its lock. Someone clears it later.
 		m.List(ctx, "locks/", func(i storage.Info) error { return m.Delete(ctx, i.Key) })
 		check(t, m)
@@ -939,16 +939,16 @@ func TestCancel(t *testing.T) {
 	src := sampleTree(t)
 	c, cancel := context.WithCancel(ctx)
 	var puts atomic.Int64
-	m.Hook = func(op, key string) error {
+	m.SetHook(func(op, key string) error {
 		if op == "put" && strings.HasPrefix(key, "data/") && puts.Add(1) == 3 {
 			cancel()
 		}
 		return nil
-	}
+	})
 	if _, err := r.Backup(c, BackupOptions{Sources: []string{src}}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	m.Hook = nil
+	m.SetHook(nil)
 	if objects(t, m, "index/") == 0 || objects(t, m, "locks/") != 0 {
 		t.Error("finished packs were not indexed, or the lock was left behind")
 	}

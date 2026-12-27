@@ -12,12 +12,9 @@ import (
 
 // Mem is an in-memory Backend for tests.
 type Mem struct {
-	mu   sync.RWMutex
-	objs map[string]memObj
-
-	// Hook, if set, runs before every operation ("put", "get", "stat",
-	// "list", "delete"). A non-nil error aborts the operation.
-	Hook func(op, key string) error
+	mu     sync.RWMutex
+	objs   map[string]memObj
+	before func(op, key string) error
 }
 
 type memObj struct {
@@ -28,12 +25,24 @@ type memObj struct {
 // NewMem returns an empty in-memory backend.
 func NewMem() *Mem { return &Mem{objs: map[string]memObj{}} }
 
+// SetHook sets a function to run before every operation ("put", "get", "stat",
+// "list", "delete"). An error from it aborts the operation. nil removes it. It
+// may be called while operations run.
+func (m *Mem) SetHook(f func(op, key string) error) {
+	m.mu.Lock()
+	m.before = f
+	m.mu.Unlock()
+}
+
 func (m *Mem) hook(ctx context.Context, op, key string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if m.Hook != nil {
-		return m.Hook(op, key)
+	m.mu.RLock()
+	before := m.before
+	m.mu.RUnlock()
+	if before != nil {
+		return before(op, key)
 	}
 	return nil
 }

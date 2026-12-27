@@ -186,13 +186,13 @@ func (w *world) edit(p *pc) {
 func (w *world) dying(fn func() error) error {
 	n, dead := int64(w.rng.IntN(12)), errors.New("power failure")
 	var writes atomic.Int64
-	w.m.Hook = func(op, key string) error {
+	w.m.SetHook(func(op, key string) error {
 		if (op == "put" || op == "delete") && writes.Add(1) > n {
 			return dead
 		}
 		return nil
-	}
-	defer func() { w.m.Hook = nil; w.unlock() }()
+	})
+	defer func() { w.m.SetHook(nil); w.unlock() }()
 	return fn()
 }
 
@@ -386,7 +386,7 @@ func (w *world) strip(p *pc) {
 
 // unlock removes what a dead process left. Its locks would expire by themselves.
 func (w *world) unlock() {
-	w.m.Hook = nil
+	w.m.SetHook(nil)
 	w.m.List(ctx, "locks/", func(i storage.Info) error { return w.m.Delete(ctx, i.Key) })
 }
 

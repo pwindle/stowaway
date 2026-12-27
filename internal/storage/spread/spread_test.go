@@ -172,13 +172,13 @@ func TestProperty(t *testing.T) {
 			}
 			for _, failed := range subsets(d+p, p) {
 				for _, m := range failed {
-					x.mems[m].Hook = down
+					x.mems[m].SetHook(down)
 				}
 				// A fresh instance has an empty cache; a used one does not.
 				check(open(t, x.mems, x.s.o))
 				check(x.s)
 				for _, m := range failed {
-					x.mems[m].Hook = nil
+					x.mems[m].SetHook(nil)
 				}
 			}
 			// Corrupt blocks on up to Parity members, anywhere in the object.
@@ -243,7 +243,7 @@ func TestTooManyFailures(t *testing.T) {
 			}
 			lose := len(x.mems) - replicas + 1
 			for i := range lose {
-				x.mems[i].Hook = down
+				x.mems[i].SetHook(down)
 			}
 			for _, s := range []*Spread{x.s, open(t, x.mems, x.s.o)} {
 				got, err := s.Get(ctx, key, 0, -1)
@@ -252,7 +252,7 @@ func TestTooManyFailures(t *testing.T) {
 				}
 			}
 			for _, m := range x.mems {
-				m.Hook = nil
+				m.SetHook(nil)
 			}
 			// The same number corrupted is an error, never wrong data.
 			for i := range lose {
@@ -270,7 +270,7 @@ func TestOutageIsNotNotExist(t *testing.T) {
 		x := newSet(t, l[0], l[1])
 		put(t, x.s, "config", []byte("settings"))
 		for _, key := range []string{"data/missing", "keys/missing", "locks/missing"} {
-			x.mems[0].Hook = down
+			x.mems[0].SetHook(down)
 			_, getErr := x.s.Get(ctx, key, 0, -1)
 			_, statErr := x.s.Stat(ctx, key)
 			// Coded objects need Data members; one outage can leave no doubt.
@@ -280,7 +280,7 @@ func TestOutageIsNotNotExist(t *testing.T) {
 					t.Fatalf("%v %s: %v", l, key, err)
 				}
 			}
-			x.mems[0].Hook = nil
+			x.mems[0].SetHook(nil)
 			if _, err := x.s.Get(ctx, key, 0, -1); !errors.Is(err, storage.ErrNotExist) {
 				t.Fatalf("%v %s: %v", l, key, err)
 			}
@@ -297,14 +297,14 @@ func TestPutQuorum(t *testing.T) {
 		degraded[m] = true
 		mu.Unlock()
 	}
-	x.mems[4].Hook = down
+	x.mems[4].SetHook(down)
 	put(t, x.s, "data/a", random(100))
 	if !degraded[4] || len(degraded) != 1 {
 		t.Fatalf("degraded: %v", degraded)
 	}
-	x.mems[3].Hook = down
+	x.mems[3].SetHook(down)
 	put(t, x.s, "data/c", random(100)) // Data members are enough
-	x.mems[2].Hook = down
+	x.mems[2].SetHook(down)
 	if err := x.s.Put(ctx, "data/b", random(100)); err == nil || errors.Is(err, storage.ErrPermanent) {
 		t.Fatalf("Put below quorum: %v", err)
 	}
@@ -312,7 +312,7 @@ func TestPutQuorum(t *testing.T) {
 		t.Fatal("Delete succeeded with members down")
 	}
 	y := newSet(t, 4, 0)
-	y.mems[0].Hook = down
+	y.mems[0].SetHook(down)
 	if y.s.Put(ctx, "data/a", nil) == nil {
 		t.Fatal("Put without parity needs every member")
 	}
@@ -333,12 +333,12 @@ func TestListDegraded(t *testing.T) {
 		allowed := min(x.s.o.MinWrite-1, l[1])
 		for _, failed := range subsets(len(x.mems), len(x.mems)) {
 			for _, m := range failed {
-				x.mems[m].Hook = func(op, _ string) error {
+				x.mems[m].SetHook(func(op, _ string) error {
 					if op == "list" {
 						return errDown
 					}
 					return nil
-				}
+				})
 			}
 			got, err := listSizes(open(t, x.mems, x.s.o))
 			if len(failed) > allowed {
@@ -349,7 +349,7 @@ func TestListDegraded(t *testing.T) {
 				t.Fatalf("%v down %v: %v\n%v\n%v", l, failed, err, got, want)
 			}
 			for _, m := range failed {
-				x.mems[m].Hook = nil
+				x.mems[m].SetHook(nil)
 			}
 		}
 	}
@@ -380,12 +380,12 @@ func TestListNeedsNoReads(t *testing.T) {
 			}
 		}
 		for _, m := range x.mems {
-			m.Hook = func(op, _ string) error {
+			m.SetHook(func(op, _ string) error {
 				if op == "get" {
 					t.Error("List read an object")
 				}
 				return nil
-			}
+			})
 		}
 		if got, err := listSizes(x.s); err != nil || fmt.Sprint(got) != fmt.Sprint(want) {
 			t.Fatal(got, err)
@@ -432,10 +432,10 @@ func TestHealAfterOutageAndReplacement(t *testing.T) {
 		// Writes during an outage.
 		last := len(x.mems) - 1
 		if x.s.o.MinWrite < len(x.mems) {
-			x.mems[last].Hook = down
+			x.mems[last].SetHook(down)
 			put(t, x.s, "data/late", random(100_000))
 			put(t, x.s, "config", []byte("newer settings"))
-			x.mems[last].Hook = nil
+			x.mems[last].SetHook(nil)
 			if got, err := x.s.Get(ctx, "config", 0, -1); err != nil || string(got) != "newer settings" {
 				t.Fatalf("stale config won: %q %v", got, err)
 			}
@@ -494,8 +494,8 @@ func TestReordered(t *testing.T) {
 	s := open(t, mems, x.s.o)
 	checkRanges(t, s, "data/a", data, s.layout("data/a").shardLen(int64(len(data))))
 	checkRanges(t, s, "keys/a", data[:100], 100)
-	mems[1].Hook = down
-	mems[3].Hook = down
+	mems[1].SetHook(down)
+	mems[3].SetHook(down)
 	checkRanges(t, open(t, mems, x.s.o), "data/a", data, 333_334)
 }
 
@@ -511,7 +511,7 @@ func TestHedge(t *testing.T) {
 		for _, k := range keys {
 			put(t, s, k, data)
 		}
-		x.mems[0].Hook = hang
+		x.mems[0].SetHook(hang)
 		start := time.Now()
 		for _, k := range keys {
 			for _, b := range []*Spread{s, open(t, x.mems, s.o)} {
@@ -538,14 +538,14 @@ func TestRequestCounts(t *testing.T) {
 	var mu sync.Mutex
 	gets := make([]int, 5)
 	for i, m := range x.mems {
-		m.Hook = func(op, _ string) error {
+		m.SetHook(func(op, _ string) error {
 			if op == "get" || op == "stat" {
 				mu.Lock()
 				gets[i]++
 				mu.Unlock()
 			}
 			return nil
-		}
+		})
 	}
 	data := random(3_000_000)
 	put(t, x.s, "data/a", data)
@@ -570,7 +570,7 @@ func TestRequestCounts(t *testing.T) {
 	expect(fresh, 2*S+5, 100, 1, 0, 1, 0, 0)
 	expect(fresh, 2*S+5, 100, 0, 0, 1, 0, 0)
 	// Preference decides which parity member helps rebuild.
-	x.mems[0].Hook = down
+	x.mems[0].SetHook(down)
 	pref := open(t, x.mems, Options{Data: 3, Parity: 2, ReadPreference: []int{4, 2, 1}})
 	expect(pref, 5, 100, 0, 1, 1, 0, 2)
 }

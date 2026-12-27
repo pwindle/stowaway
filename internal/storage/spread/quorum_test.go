@@ -51,9 +51,9 @@ func apply(t *testing.T, mems []*storage.Mem, set []outage) (view []*storage.Mem
 	for _, o := range set {
 		switch o.way {
 		case erroring:
-			view[o.member].Hook = down
+			view[o.member].SetHook(down)
 		case hanging:
-			view[o.member].Hook = func(string, string) error { <-release; return errDown }
+			view[o.member].SetHook(func(string, string) error { <-release; return errDown })
 		case emptied:
 			view[o.member] = storage.NewMem()
 		}
@@ -61,7 +61,7 @@ func apply(t *testing.T, mems []*storage.Mem, set []outage) (view []*storage.Mem
 	return view, func() {
 		close(release)
 		for _, m := range mems {
-			m.Hook = nil
+			m.SetHook(nil)
 		}
 	}
 }
@@ -281,7 +281,7 @@ func TestSimNewSet(t *testing.T) {
 	if _, err := x.s.Get(ctx, "config", 0, -1); !errors.Is(err, storage.ErrNotExist) {
 		t.Fatal(err)
 	}
-	x.mems[0].Hook = down
+	x.mems[0].SetHook(down)
 	if _, err := listSizes(x.s); err == nil {
 		t.Fatal("listed a set with no config and a member down")
 	}
@@ -300,7 +300,7 @@ func TestHealRestoresConfigLast(t *testing.T) {
 
 		x.mems[0] = storage.NewMem()
 		var puts []string
-		x.mems[0].Hook = func(op, key string) error {
+		x.mems[0].SetHook(func(op, key string) error {
 			if op == "put" {
 				puts = append(puts, key)
 				if key == "snapshots/a" {
@@ -308,18 +308,18 @@ func TestHealRestoresConfigLast(t *testing.T) {
 				}
 			}
 			return nil
-		}
+		})
 		s := open(t, x.mems, x.s.o)
 		rep, err := s.Heal(ctx, HealOptions{})
 		if err != nil || len(rep.Failed) != 2 || slices.Contains(puts, "config") || has() {
 			t.Fatalf("%v: %+v %v, wrote %v", l, rep, err, puts)
 		}
-		x.mems[0].Hook = func(op, key string) error {
+		x.mems[0].SetHook(func(op, key string) error {
 			if op == "put" {
 				puts = append(puts, key)
 			}
 			return nil
-		}
+		})
 		puts = nil
 		if rep, err = s.Heal(ctx, HealOptions{}); err != nil || len(rep.Failed) != 0 || !has() {
 			t.Fatalf("%v: %+v %v", l, rep, err)
@@ -330,12 +330,12 @@ func TestHealRestoresConfigLast(t *testing.T) {
 
 		// With a member unreachable there is no telling what is missing.
 		x.mems[0] = storage.NewMem()
-		x.mems[1].Hook = down
+		x.mems[1].SetHook(down)
 		rep, err = open(t, x.mems, x.s.o).Heal(ctx, HealOptions{})
 		if err != nil || has() {
 			t.Fatalf("%v: %+v %v", l, rep, err)
 		}
-		x.mems[1].Hook = nil
+		x.mems[1].SetHook(nil)
 	}
 }
 
@@ -345,18 +345,18 @@ func TestHealIgnoresFailedWrites(t *testing.T) {
 	x := newSim(t, [2]int{3, 2})
 	put(t, x.s, "config", []byte("settings"))
 	for _, m := range []int{1, 2, 3, 4} {
-		x.mems[m].Hook = func(op, _ string) error {
+		x.mems[m].SetHook(func(op, _ string) error {
 			if op == "put" {
 				return errDown
 			}
 			return nil
-		}
+		})
 	}
 	if err := x.s.Put(ctx, "data/partial", random(1000)); err == nil {
 		t.Fatal("Put succeeded")
 	}
 	for _, m := range x.mems {
-		m.Hook = nil
+		m.SetHook(nil)
 	}
 	x.mems[1] = storage.NewMem()
 	rep, err := open(t, x.mems, x.s.o).Heal(ctx, HealOptions{})

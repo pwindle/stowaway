@@ -24,7 +24,7 @@ func TestResumeKilledBackup(t *testing.T) {
 		r := testRepo(t, m)
 		cacheDir := r.cache.root
 		var puts atomic.Int64
-		m.Hook = func(op, key string) error {
+		m.SetHook(func(op, key string) error {
 			if op == "put" && strings.HasPrefix(key, "data/") {
 				puts.Add(1)
 			}
@@ -32,11 +32,11 @@ func TestResumeKilledBackup(t *testing.T) {
 				return errors.New("killed")
 			}
 			return nil
-		}
+		})
 		if _, err := r.Backup(ctx, BackupOptions{Sources: []string{src}, Host: "test", NoDefaultExcludes: true}); err == nil {
 			t.Fatal("the backup survived")
 		}
-		m.Hook = nil
+		m.SetHook(nil)
 		m.List(ctx, "locks/", func(i storage.Info) error { return m.Delete(ctx, i.Key) })
 		var arrived int64
 		m.List(ctx, "data/", func(i storage.Info) error { arrived += i.Size; return nil })

@@ -16,19 +16,19 @@ func TestMem(t *testing.T) { storagetest.Run(t, storage.NewMem()) }
 func TestRetryMem(t *testing.T) {
 	m := storage.NewMem()
 	var n atomic.Int64
-	m.Hook = func(op, key string) error {
+	m.SetHook(func(op, key string) error {
 		if n.Add(1)%3 == 1 {
 			return errors.New("flaky")
 		}
 		return nil
-	}
+	})
 	storagetest.Run(t, storage.WithRetry(m, storage.RetryOptions{Base: time.Microsecond, Attempts: 50}))
 }
 
 func TestRetryStopsOnPermanent(t *testing.T) {
 	m := storage.NewMem()
 	calls := 0
-	m.Hook = func(op, key string) error { calls++; return storage.Permanent(errors.New("bad key")) }
+	m.SetHook(func(op, key string) error { calls++; return storage.Permanent(errors.New("bad key")) })
 	b := storage.WithRetry(m, storage.RetryOptions{Base: time.Hour})
 	if err := b.Put(context.Background(), "a", nil); !errors.Is(err, storage.ErrPermanent) || calls != 1 {
 		t.Fatalf("calls=%d err=%v", calls, err)

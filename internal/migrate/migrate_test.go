@@ -46,7 +46,7 @@ func TestCopyOrderResumeAndGrowth(t *testing.T) {
 		mu    sync.Mutex
 		order []string
 	)
-	dst.Hook = func(op, key string) error {
+	dst.SetHook(func(op, key string) error {
 		if op != "put" {
 			return nil
 		}
@@ -57,7 +57,7 @@ func TestCopyOrderResumeAndGrowth(t *testing.T) {
 			return src.Put(ctx, "snapshots/s2", []byte("late"))
 		}
 		return nil
-	}
+	})
 	res, err := Copy(ctx, src, dst, Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -86,19 +86,19 @@ func TestCopyResumesAfterFailure(t *testing.T) {
 	ctx := context.Background()
 	src, dst := source(t), storage.NewMem()
 	boom := errors.New("connection lost")
-	dst.Hook = func(op, key string) error {
+	dst.SetHook(func(op, key string) error {
 		if op == "put" && strings.HasPrefix(key, "snapshots/") {
 			return boom
 		}
 		return nil
-	}
+	})
 	if _, err := Copy(ctx, src, dst, Options{}); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
 	if _, err := dst.Stat(ctx, "config"); !errors.Is(err, storage.ErrNotExist) {
 		t.Fatal("a partial copy must not look like a backup")
 	}
-	dst.Hook = nil
+	dst.SetHook(nil)
 	res, err := Copy(ctx, src, dst, Options{})
 	if err != nil || res.Copied != 4 { // snapshots, keys, trash, config
 		t.Fatalf("%+v %v", res, err)
