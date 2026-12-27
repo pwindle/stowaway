@@ -10,6 +10,7 @@ import (
 	"stowaway/internal/repo"
 	"stowaway/internal/server"
 	"stowaway/internal/tray"
+	"stowaway/internal/window"
 )
 
 // showTray keeps the icon next to the clock up to date until ctx ends.
@@ -67,7 +68,12 @@ func showTray(ctx context.Context, a *app.App, u *updater, login func() string, 
 		}
 	}
 	menu := func() []tray.Item {
-		items := []tray.Item{{Text: "Open Stowaway", Main: true, Do: do("Opening the page", func() error { return openBrowser(login()) })}}
+		items := []tray.Item{{Text: "Open Stowaway", Main: true, Do: do("Opening the page", func() error {
+			if openWindow(u.dir(), a.Home()) {
+				return nil
+			}
+			return openBrowser(login())
+		})}}
 		st, err := a.Status(ctx)
 		if err == nil && st.Configured {
 			items = append(items, tray.Item{Text: trayLine(st)}, tray.Item{})
@@ -128,6 +134,7 @@ func showTray(ctx context.Context, a *app.App, u *updater, login func() string, 
 				text = "A job is running. It will be stopped, and what is done so far is kept.\n\n" + text
 			}
 			if tray.Ask("Quit Stowaway?", text, "Quit", "Cancel") {
+				window.Close(a.Home())
 				quit()
 			}
 		}})

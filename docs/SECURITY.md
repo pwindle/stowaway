@@ -83,6 +83,10 @@ account, is enough to restore everything on another machine.
   recovery key. A lost USB drive reveals nothing but sizes and dates.
 - **Your own randomness.** Setup in the browser can mix mouse movements and key presses into the keys. They are
   hashed on the page and mixed with the random numbers of the system through HKDF, so they can only add to them.
+- **The window on Windows** shows the same page through WebView2, which belongs to Windows. Its files are in the folder
+  `window` next to the settings. It only opens `https` addresses of other sites, and those in your browser.
+- **Settings files** hold no passphrase, password, or access key. They do name your folders, the storage, and the address
+  for notifications, so do not publish them.
 - **Other backup programs.** The setup page looks whether Backblaze, Duplicati, or File History is here, for which it
   reads what they back up. It takes that over, and reads their logs, databases, or stored versions, only when you ask
   for it. Their files are never changed, nothing of them is sent, and the addresses, accounts, and passwords next to

@@ -16,6 +16,7 @@ type Service interface {
 	Configured() bool
 	Config() app.Config
 	UpdateConfig(c app.Config) error
+	ExportSettings() (*app.SettingsFile, error)
 	SuggestedSources() []string
 	Recommend(r app.RecommendRequest) (*app.Recommendation, error)
 	Scan(ctx context.Context, sources, excludes []string, progress func(repo.Progress)) (*app.ScanResult, error)

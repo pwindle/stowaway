@@ -380,3 +380,36 @@ dialog::backdrop { background: #04101499; }
 .found .look-first { margin-left: 0; }
 .radios .sub { font-weight: 600; }
 .suggestion .field { margin: 0; }
+
+/* The calculator must not look like a setting: dashed, like a sketch. */
+.whatif { border: 1px dashed var(--edge); padding: .8rem 1rem; margin: 1.5rem 0; max-width: 44rem; }
+.whatif > summary { margin: 0; }
+.whatif[open] > summary { margin-bottom: .8rem; }
+.whatif-note { border-bottom: 1px dashed var(--rule); padding-bottom: .7rem; color: var(--muted); }
+.whatif-answer { min-height: 4.6rem; }
+.whatif input[type="range"] { width: 100%; accent-color: var(--muted); }
+.bits { font: 600 1.05rem var(--mark); margin: .4rem 0 .2rem; }
+
+/* First page, instructions, and the simple setup */
+.start-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1.25rem; margin: 1.5rem 0 .75rem; }
+.start-card { background: var(--paper); border: 1px solid var(--rule); border-top: 5px solid var(--accent); padding: 1.1rem 1.25rem 1.25rem; display: flex; flex-direction: column; align-items: flex-start; }
+.start-card p { flex: 1; }
+.start-card + .start-card { border-top-color: var(--edge); }
+.start-cards ~ h2 { margin-top: 2.5rem; }
+.guide-steps { padding-left: 0; list-style: none; counter-reset: guide; }
+.guide-steps > li { counter-increment: guide; position: relative; padding: .7rem 0 .7rem 3rem; border-bottom: 1px solid var(--rule); }
+.guide-steps > li::before { content: counter(guide); position: absolute; left: 0; top: .6rem; width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font: 600 1rem var(--mark); }
+.guide-steps p:last-child { margin-bottom: 0; }
+.simple { font-size: 1.1rem; }
+.simple .help, .simple .sub { font-size: 1rem; }
+.simple .btn:not(.small, .link) { font-size: 1.1rem; min-height: 3rem; }
+.simple .choice { margin: .8rem 0; }
+.secret-words { list-style: none; counter-reset: word; padding: 0; margin: .75rem 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem 1.25rem; font: 600 1.6rem var(--mono); }
+.secret-words li { counter-increment: word; }
+.secret-words li::before { content: counter(word) ". "; color: var(--muted); font: 400 1rem var(--sans); }
+.guide { margin-bottom: 1.75rem; }
+.whatif-track { position: relative; padding-bottom: 2rem; }
+.whatif-track input { display: block; margin: 0; }
+.whatif-mark { position: absolute; top: 1.35rem; translate: var(--shift) 0; white-space: nowrap; color: var(--ink); font: 600 .85rem var(--sans); }
+.whatif-mark::before { content: ""; position: absolute; left: calc(var(--shift) * -1); bottom: 100%; width: 2px; height: 1.1rem; background: var(--accent); pointer-events: none; }
+.spine-foot .link { font-weight: 400; }

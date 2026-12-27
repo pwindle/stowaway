@@ -5,8 +5,8 @@
 Computer backup that encrypts everything before it leaves your machine and stores it with
 whichever provider you like. By default it suggests the cheapest one for the amount of data you have.
 
-One program, no account with us, no server of ours. It runs on Windows, macOS, and Linux,
-from a web page on your own computer or from the command line.
+One program, no account with us, no server of ours. It runs on Windows, macOS, and Linux. On Windows it has
+a window of its own; elsewhere it opens a page in your browser. There is a command line, too.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
@@ -38,6 +38,8 @@ from a web page on your own computer or from the command line.
   databases, virtual disks in use, and documents that would be lost. It can also take over the folders and
   exclusions of Backblaze, Duplicati, or Windows File History, and work out from their records how much old versions
   would take.
+- **Is as simple as you like.** The simple setup has four short steps in plain words, with instructions for getting an
+  account at the provider. The full one lets you compare and change everything. You can switch at any time.
 - **Uploads little.** Unchanged data is never sent twice, even if files are moved or renamed. The rest
   is compressed.
 - **Keeps history.** From only the newest version to everything forever, with the extra storage it takes. Deleted
@@ -45,6 +47,8 @@ from a web page on your own computer or from the command line.
   provider are noticed and put back. You can see which files fill the history, and take them out of old backups.
 - **Checks itself.** Every week it downloads a random sample and verifies it. It warns you when backups
   stop, when data is damaged, and when most of your files change at once, as ransomware does.
+- **Takes its settings along.** Save them to a file and use them on another computer. Passwords, access keys, and the
+  passphrase are never in it.
 - **Stays out of the way.** On Windows an icon next to the clock shows whether all is well, starts or pauses backups, and
   opens the page. New versions install themselves if you like, and are taken back if they do not start.
 
@@ -70,7 +74,7 @@ The pictures show made-up files.
 
 **On Windows**, download `stowaway-setup-<version>-windows-amd64.exe` from the
 [releases](https://github.com/pwindle/stowaway/releases) and run it. It installs for you only, without an administrator, adds
-Stowaway to the start menu, and opens the page that walks you through the setup. Uninstall it in the Windows settings
+Stowaway to the start menu, and opens the window that walks you through the setup. Uninstall it in the Windows settings
 under *Apps*; settings and backups stay. To make that file yourself, see [docs/RELEASING.md](docs/RELEASING.md).
 
 **From source**, you need [Go](https://go.dev/dl/) 1.27 or later:

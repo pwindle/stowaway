@@ -165,6 +165,11 @@ func TestEndToEnd(t *testing.T) {
 	if r := must(t, exitOK, "config", "get", "schedule.mode"); r.out != "daily\n" {
 		t.Errorf("config get: %q", r.out)
 	}
+	settings := filepath.Join(t.TempDir(), "settings.json")
+	must(t, exitOK, "config", "export", settings)
+	if r := runCLI(t, "", "config", "export", settings); r.code == exitOK {
+		t.Error("export wrote over a file")
+	}
 
 	// Connect a second computer with the recovery key.
 	t.Setenv("STOWAWAY_HOME", t.TempDir())
@@ -173,6 +178,11 @@ func TestEndToEnd(t *testing.T) {
 	if joined.RepoID != out.RepoID || joined.Snapshots != 2 {
 		t.Errorf("existing: %+v", joined)
 	}
+	must(t, exitOK, "config", "import", settings)
+	if r := must(t, exitOK, "config", "get", "schedule.mode"); r.out != "daily\n" {
+		t.Errorf("imported: %q", r.out)
+	}
+	must(t, exitOK, "snapshots") // the storage and its keys are still there
 }
 
 // The wizard is driven with typed answers; hidden input reads lines too when

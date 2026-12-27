@@ -19,6 +19,7 @@ import (
 	"stowaway/internal/app"
 	"stowaway/internal/server"
 	"stowaway/internal/update"
+	"stowaway/internal/window"
 )
 
 // The background service holds serve.lock for as long as it runs, which keeps
@@ -319,7 +320,9 @@ func startService(ctx context.Context, exe, home, addr string, patience time.Dur
 }
 
 func (c *cli) ui(f *flags, args []string) error {
-	printOnly := f.Bool("print", false, "print the login link instead of opening the browser")
+	printOnly := f.Bool("print", false, "print the login link instead of opening the page")
+	inBrowser := f.Bool("browser", false, "open the browser, not the window of Stowaway (Windows)")
+	forWindow := f.Bool("for-window", false, "print what the window needs, as JSON")
 	if err := f.none(args); err != nil {
 		return err
 	}
@@ -333,9 +336,20 @@ func (c *cli) ui(f *flags, args []string) error {
 	if err != nil {
 		return err
 	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if !*printOnly && !*inBrowser && !*forWindow && openWindow(filepath.Dir(exe), home) {
+		c.note("Opened Stowaway.")
+		return nil
+	}
 	url, err := svc.loginURL(c.ctx, !*printOnly)
 	if err != nil {
 		return err
+	}
+	if *forWindow {
+		return c.printJSON(map[string]string{"url": url, "home": home})
 	}
 	if *printOnly {
 		c.say("%s", url)
@@ -352,6 +366,22 @@ func (c *cli) ui(f *flags, args []string) error {
 	}
 	c.note("Opened Stowaway in your browser.")
 	return nil
+}
+
+// openWindow has the launcher in dir show the page in its own window. It returns
+// false where there is none, and the page opens in the browser.
+func openWindow(dir, home string) bool {
+	launcher := filepath.Join(dir, update.Launcher)
+	if _, err := os.Stat(launcher); runtime.GOOS != "windows" || err != nil {
+		return false
+	}
+	cmd := exec.Command(launcher, window.Command)
+	cmd.Env = append(os.Environ(), "STOWAWAY_HOME="+home)
+	if cmd.Start() != nil {
+		return false
+	}
+	go cmd.Wait()
+	return true
 }
 
 func openBrowser(url string) error {

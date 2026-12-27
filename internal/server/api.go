@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -50,6 +51,20 @@ func (s *Server) apiRoutes() http.Handler {
 			return nil, err
 		}
 		return s.svc.Config(), nil
+	})
+	handle("GET /api/settings-file", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.svc.ExportSettings()
+	})
+	handle("POST /api/settings-file", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		read, err := app.ParseSettings(b)
+		if err != nil {
+			return nil, badRequest("%s.", sentence(err.Error()))
+		}
+		return read, nil
 	})
 	handle("GET /api/storage-types", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return list(storage.Types()), nil

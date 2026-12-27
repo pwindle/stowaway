@@ -293,14 +293,14 @@ const load = (name) => import(pathToFileURL(join(process.argv[2], name)));
   assert.equal(find(quick.el, (n) => n.tag === 'button')[0].text, 'Scan my files');
   assert.doesNotMatch(view.el.text, /Scan my files/);
   // Choosing the way changes the words, and starts nothing.
-  assert.match(quick.el.text, /administrator permission/);
+  assert.match(quick.el.text, /Windows may ask for your permission/);
   const more = find(quick.el, (n) => n.attrs['aria-haspopup'] === 'menu')[0];
   more.click();
   assert.equal(more.attrs['aria-expanded'], 'true');
   await press(quick.el, 'Normal scan');
   assert.equal(sent.length, before);
   assert.match(quick.el.text, /It needs no permission/);
-  assert.doesNotMatch(quick.el.text, /administrator permission/);
+  assert.doesNotMatch(quick.el.text, /Windows may ask for your permission/);
   await press(quick.el, 'Scan my files');
   assert.equal(last('POST /api/usage').fast, false);
   await press(quick.el, 'Fast scan (recommended)');
@@ -320,7 +320,7 @@ const load = (name) => import(pathToFileURL(join(process.argv[2], name)));
   quick.changed();
   await settle();
   assert.equal(last('POST /api/usage').fast, undefined);
-  assert.match(quick.el.text, /the normal scan: permission was not given[^]*Scan again/);
+  assert.match(quick.el.text, /from the normal scan[^]*permission was not given[^]*Scan again/);
   measure.stop();
 }
 
@@ -514,8 +514,11 @@ const load = (name) => import(pathToFileURL(join(process.argv[2], name)));
   const mix = find(root, (n) => n.tag === 'button' && n.text === 'Mix it in and make new keys')[0];
   const event = (type, more) => pad.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), more));
   for (let i = 0; i < 400; i++) event('pointermove', { clientX: 5, clientY: 5 }); // not moving
+  for (let i = 0; i < 400; i++) event('pointermove', { clientX: i, clientY: 5 }); // steady, so easy to foretell
+  assert.match(root.text, /[0-5] of 256 bits/);
   assert.ok(!mix.text.includes('undefined') && mix.disabled !== false);
-  for (let i = 0; i < 160; i++) { event('pointermove', { clientX: i, clientY: 5 }); event('keydown', { key: 'a', code: `Key${i}` }); }
+  for (let i = 0; i < 300; i++) event('pointermove', { clientX: (i * 7919) % 613, clientY: (i * 104729) % 397 });
+  assert.match(root.text, /(2[5-9]\d|[3-9]\d\d) of 256 bits/);
   assert.equal(mix.disabled, false);
   mix.click();
   for (let i = 0; i < 250 && !/made-with-64/.test(root.text); i++) await settle(); // hashing takes a moment
@@ -543,6 +546,100 @@ const load = (name) => import(pathToFileURL(join(process.argv[2], name)));
   assert.deepEqual(last('PUT /api/autostart'), { enabled: true });
   assert.deepEqual(last('POST /api/backup'), { force: false });
   stop();
+}
+
+// The simple setup asks little, checks the storage and the words, and sends good choices.
+{
+  const { startView } = await load('views/simple.js');
+  const before = { ...answers };
+  answers['GET /api/suggest'] = { sources: ['/home/a'], default_history: 'long', passphrase: 'babab-cecec-didid', history: [{ id: 'long', name: 'Long', extra_percent: 50 }] };
+  answers['POST /api/usage'] = { bytes: 400e9, files: 10, errors: 0, groups: [], folders: [] };
+  answers['GET /api/storage-types'] = [{ name: 'local', title: 'Folder', fields: [{ key: 'path', label: 'Folder', required: true }] },
+    { name: 's3', title: 'S3', fields: [{ key: 'endpoint', label: 'Endpoint', required: true }, { key: 'region', label: 'Region' }, { key: 'bucket', label: 'Bucket', required: true }, { key: 'access_key', label: 'Access key ID', required: true, secret: true }, { key: 'secret_key', label: 'Secret', required: true, secret: true }, { key: 'storage_class', label: 'Storage class' }] }];
+  const b2 = { id: 'b2', provider: 'Backblaze', name: 'B2', backend: 's3', regions: ['us-west-004', 'eu-central-003'], endpoint_template: 's3.{region}.backblazeb2.com', endpoint_params: ['region'] };
+  answers['POST /api/recommend'] = { best: [b2], ranking: [{ plan: { ...b2, id: 'aws-glacier-ir' }, cost: { total_usd: 1 } }, { plan: b2, cost: { total_usd: 4.1 } }], monthly_usd: 1, references: [] };
+  answers['POST /api/test-destination'] = { ok: true, exists: false };
+  answers['POST /api/setup'] = { repo_id: 'r', recovery_key: 'AAAAA-BBBBB' };
+  answers['PUT /api/autostart'] = { enabled: true };
+  answers['POST /api/backup'] = {};
+  document.body.replaceChildren();
+  const root = new Node('main'), went = [];
+  const stop = startView(root, { guard() {}, unguard() {}, wizardDone() {}, go: (h) => went.push(h) });
+  const type = (label, value) => {
+    const input = find(root, (n) => n.tag === 'input' && n.attrs.type !== 'radio')
+      .find((n) => [...root.all()].some((l) => l.tag === 'label' && l.attrs.for === n.id && l.text.startsWith(label)));
+    assert.ok(input, label);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
+  await press(root, 'Start the simple setup');
+  assert.match(root.text, /All my personal files/);
+  await new Promise((r) => setTimeout(r, 450));
+  assert.match(root.text, /That is 400 GB/);
+  await press(root, 'Next');
+  assert.match(root.text, /Backblaze B2 \(Recommended\): about \$4\.10 a month/);
+  assert.match(root.text, /Prices are for 600 GB/);
+  assert.match(root.text, /Create a Bucket/);
+  assert.doesNotMatch(root.text, /Storage class|Region \(|glacier/i);
+  await press(root, 'Check and go on');
+  assert.equal(last('POST /api/test-destination')?.params?.bucket === 'mine', false);
+  assert.match(root.text, /Where should the safe copy go/); // details are missing
+  type('Endpoint', 's3.us-west-004.backblazeb2.com'); type('Name of the bucket', 'mine'); type('keyID', 'k'); type('applicationKey', 's');
+  await press(root, 'Check and go on');
+  await settle();
+  assert.match(root.text, /Nobody can give you new ones/);
+  const no = Number(/type word (\d)/.exec(root.text)[1]), count = () => sent.filter(([r]) => r === 'POST /api/setup').length, setups = count();
+  type('To check your paper', 'wrong');
+  await press(root, 'Go on');
+  assert.match(root.text, /That is not word/);
+  assert.equal(count(), setups);
+  type('To check your paper', ['babab', 'cecec', 'didid'][no - 1]);
+  await press(root, 'Go on');
+  await settle();
+  const made = last('POST /api/setup');
+  assert.deepEqual([made.simple, made.passphrase, made.sources, made.excludes, made.history, made.schedule.every_minutes, made.destinations[0].params.bucket],
+    [true, 'babab-cecec-didid', ['/home/a'], ['group:games'], 'long', 60, 'mine']);
+  assert.match(root.text, /Everything is ready[^]*AAAAA/);
+  await press(root, 'Start the first backup');
+  assert.deepEqual(last('PUT /api/autostart'), { enabled: true });
+  assert.deepEqual(went, ['#/']);
+  stop();
+  Object.assign(answers, before);
+}
+
+// The calculator never says that it sets something, and compares with the own size.
+{
+  const { whatIf, fromSlider, toSlider } = await load('whatif.js');
+  for (const gb of [1, 100, 1000, 20000]) assert.ok(Math.abs(fromSlider(toSlider(gb)) / gb - 1) < 0.02, `${gb}`);
+  const plan = (provider) => ({ plan: { id: provider, provider, name: '' } });
+  answers['POST /api/recommend'] = ({ size_gb: g }) => ({ best: [plan(g > 1500 ? 'Bigbox' : 'Small')], monthly_usd: g / 100, ranking: [] });
+  const from = sent.length, el = whatIf({ ownGB: 700 });
+  assert.equal(sent.length, from); // nothing is asked while it is closed
+  el.open = true;
+  el.dispatchEvent(new Event('toggle'));
+  await settle();
+  assert.match(el.text, /changes nothing: your backup stays at 700 GB/);
+  assert.match(el.text, /700 GByour backupSmall/);
+  const slider = find(el, (n) => n.attrs.type === 'range')[0];
+  slider.value = toSlider(2000);
+  slider.dispatchEvent(new Event('input'));
+  await new Promise((r) => setTimeout(r, 250));
+  assert.match(el.text, /\$20\.00 a month with Bigbox[^]*\$13\.00 a month more than your backup, 700 GB/);
+  await press(el, 'Back to my size');
+  assert.match(el.text, /\$7\.00 a month with Small/);
+  assert.ok(sent.slice(from).every(([r]) => r === 'POST /api/recommend'));
+}
+
+// Taking over a file: only real differences are named, and the storage is not touched.
+{
+  const { changes, applySettings } = await load('settingsfile.js');
+  const now = { sources: ['/a'], excludes: null, retention: { daily: 7, weekly: 0 }, trash_days: 7, destinations: [{ name: 'here' }] };
+  const next = { sources: ['/a'], excludes: [], retention: { daily: 7 }, trash_days: 9, destinations: [{ name: 'there' }], simple: false };
+  assert.deepEqual(changes(now, next).map(([k]) => k), ['trash_days']);
+  answers['GET /api/config'] = now;
+  answers['PUT /api/config'] = {};
+  await applySettings(next);
+  assert.deepEqual([last('PUT /api/config').trash_days, last('PUT /api/config').destinations], [9, [{ name: 'here' }]]);
 }
 
 // A restore reads from the copy that was chosen.

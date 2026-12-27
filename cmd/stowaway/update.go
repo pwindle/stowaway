@@ -358,7 +358,7 @@ func (c *cli) putInPlace(u *updater, names []string, version, addr string, resta
 			u.st.Failed, u.st.Error, u.st.Announce = "", "", "" // the new service has read it
 			u.save()
 			u.mu.Unlock()
-			if reopen {
+			if reopen && !openWindow(u.dir(), u.home) {
 				if link, err := svc.loginURL(ctx, true); err == nil {
 					openBrowser(link)
 				}

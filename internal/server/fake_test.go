@@ -146,6 +146,10 @@ func (f *fake) Pin(_ context.Context, id string, on bool) error {
 func (f *fake) CanScanFast([]string) bool { return true }
 
 func (f *fake) ForgetFastScan() {}
+
+func (f *fake) ExportSettings() (*app.SettingsFile, error) {
+	return &app.SettingsFile{Format: "stowaway-settings", FormatVersion: 1, Settings: f.cfg}, f.err
+}
 func (f *fake) Usage(_ context.Context, _, _ []string, fast bool, _ func(repo.Progress)) (*app.Usage, error) {
 	return &app.Usage{Usage: &repo.Usage{Groups: []repo.GroupUsage{}, Folders: []repo.FolderUsage{}}}, f.call("Usage")
 }

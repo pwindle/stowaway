@@ -35,7 +35,7 @@ func (a *App) Status(ctx context.Context) (*Status, error) {
 	}
 	st := a.loadState()
 	now := a.now()
-	s.Configured, s.Redundancy, s.Paused = true, cfg.Redundancy, st.Paused
+	s.Configured, s.Simple, s.Redundancy, s.Paused = true, cfg.Simple, cfg.Redundancy, st.Paused
 	down := maps.Clone(st.Down)
 	if down == nil {
 		down = map[string]string{}

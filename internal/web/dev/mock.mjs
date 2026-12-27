@@ -263,7 +263,7 @@ function status() {
     ...(state === 'problems' ? { down: 'The storage provider rejected the access key.' } : {}),
     ...(state === 'redundant' && d.name === 'wasabi' ? { down: 'The server did not answer.', behind: true } : {}),
     ...(state === 'redundant' && d.name === 'hetzner' ? { behind: true } : {}) })) : [];
-  return { configured, copies: configured ? copyStatus() : [], healthy: configured && list.every(([c]) => c === 'copy_stale') && snapshots.length > 0, problems: list.map((p) => p[1]), problem_codes: list.map((p) => p[0]), destinations: names, members, redundancy: config.redundancy,
+  return { configured, simple: configured && !!config.simple, copies: configured ? copyStatus() : [], healthy: configured && list.every(([c]) => c === 'copy_stale') && snapshots.length > 0, problems: list.map((p) => p[1]), problem_codes: list.map((p) => p[0]), destinations: names, members, redundancy: config.redundancy,
     last_backup: snapshots[0], last_verified: snapshots.length ? iso(now() - 3.4 * HOUR) : undefined, next_backup: configured && !paused && !list.length && snapshots.length ? iso(now() + 41 * 60e3) : undefined, paused, running: running || undefined,
     stats: snapshots.length ? { snapshots: snapshots.length, packs: 6420, blobs: 210000, stored_bytes: 431e9, trash_bytes: 3.2e9, unique_bytes: 455e9, logical_bytes: 6.1e12 } : undefined, version: ['tidy', 'unconfigured'].includes(state) ? '0.2.0' : '0.1.0' };
 }
@@ -334,10 +334,12 @@ function api(method, path, query, body) {
   if (route === 'POST /api/setup') {
     if (state !== 'unconfigured' && !body.replace) throw new Fail(400, 'bad_request', 'This computer is already set up.');
     state = 'never'; config.destinations = body.destinations.map(({ secrets, ...d }) => d); config.redundancy = body.redundancy; config.sources = body.sources; config.schedule = body.schedule; config.excludes = body.excludes; config.copies = []; copyState = {};
-    config.retention = { ...history.find((c) => c.id === (body.history || 'long')).policy };
+    config.simple = !!body.simple; config.retention = { ...history.find((c) => c.id === (body.history || 'long')).policy };
     if (body.existing) { reset('healthy'); return { repo_id: config.repo_id, snapshots: snapshots.length }; }
     return { repo_id: config.repo_id, recovery_key: '7KQ2-9XDT-4HJ8-W3NP-VC5B-ZG6Y-1FMT-8RD2-QM0A-ER5S-K3TB-6HWN-PJ94-XC7V', snapshots: 0 };
   }
+  if (route === 'GET /api/settings-file') { const { repo_id, secret_ref, ...settings } = config; return { format: 'stowaway-settings', format_version: 1, made: iso(now()), by: '0.2.0', settings }; }
+  if (route === 'POST /api/settings-file') { if (body.format !== 'stowaway-settings') throw new Fail(400, 'bad_request', 'This is not a settings file of Stowaway.'); return { settings: body.settings, missing: ['D:\\Old photos'] }; }
   let m;
   if ((m = /^DELETE \/api\/copies\/([^/]+)$/.exec(route))) {
     const name = decodeURIComponent(m[1]);

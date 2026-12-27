@@ -368,6 +368,7 @@ func (a *App) Setup(ctx context.Context, req SetupRequest) (result *SetupResult,
 	}
 
 	cfg := defaultConfig()
+	cfg.Simple = req.Simple
 	cfg.RepoID = res.RepoID
 	cfg.SecretRef = res.RepoID + "." + crypto.RandomHex(4)
 	cfg.Redundancy = req.Redundancy

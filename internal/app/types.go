@@ -88,6 +88,8 @@ type Config struct {
 	MonthlyBudgetUSD  float64       `json:"monthly_budget_usd,omitempty"` // warn above this
 	Notify            Notify        `json:"notify"`
 	Updates           string        `json:"updates"` // what to do about new versions: UpdatesAuto (default), UpdatesNotify or UpdatesOff
+	// Simple makes the page show only what most people need.
+	Simple bool `json:"simple,omitempty"`
 	// SecretRef names this configuration's entries in the secret store.
 	SecretRef string `json:"secret_ref,omitempty"`
 }
@@ -119,6 +121,8 @@ type SetupRequest struct {
 	// Entropy is anything hard to guess, such as a hash of mouse movements. It is
 	// mixed into the keys of a new backup, besides the randomness of the system.
 	Entropy string `json:"entropy,omitempty"`
+	// Simple is Config.Simple.
+	Simple bool `json:"simple,omitempty"`
 }
 
 // SetupResult is returned once. The recovery key cannot be shown again.
@@ -210,6 +214,7 @@ const (
 // Status is the overview shown on the dashboard.
 type Status struct {
 	Configured bool     `json:"configured"`
+	Simple     bool     `json:"simple"`
 	Healthy    bool     `json:"healthy"`
 	Problems   []string `json:"problems"` // things the user should act on, most important first
 	// Codes names each problem, in the same order, so that a user interface

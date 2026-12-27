@@ -3,6 +3,7 @@ import { h, replace } from './dom.js';
 import { get, post } from './api.js';
 import * as fmt from './format.js';
 import { button, action, field, check, radios, notice, manifest, folderInput, toast } from './ui.js';
+import { guides, guideSteps } from './guides.js';
 
 export const storageTypes = () => get('/api/storage-types');
 
@@ -151,12 +152,15 @@ function endpointHelp(plan) {
 }
 
 // One destination: a form generated from the storage type, a Test button, and
-// the SSH host key confirmation.
-export function destinationForm({ type, plan, name, mode = 'new', onChange = () => {} }) {
+// the SSH host key confirmation. given is a destination described before, whose
+// secrets are still needed. simple shows only what cannot be left out; there, the
+// caller has a button that calls check().
+export function destinationForm({ type, plan, name, mode = 'new', given, simple = false, onChange = () => {} }) {
+  const names = guides[plan?.id]?.fields || {}; // what the provider calls things
   let region = plan?.default_region || '';
   let auto = prefill(type, plan, region);
   const values = {};
-  for (const f of type.fields) values[f.key] = auto[f.key] ?? f.default ?? '';
+  for (const f of type.fields) values[f.key] = given?.params?.[f.key] ?? auto[f.key] ?? f.default ?? '';
   const inputs = {};
   const result = h('div', { 'aria-live': 'polite' });
   const form = { el: null, ok: false, exists: false };
@@ -171,8 +175,9 @@ export function destinationForm({ type, plan, name, mode = 'new', onChange = () 
   };
 
   function control(f) {
-    const help = [f.help, ['endpoint', 'url'].includes(f.key) && endpointHelp(plan), f.default && !f.secret && `Default: ${f.default}.`].filter(Boolean).join(' ') || null;
-    const label = f.required ? f.label : `${f.label} (optional)`;
+    const own = names[f.key];
+    const help = (simple && own ? own[1] : [f.help, own ? own[1] : ['endpoint', 'url'].includes(f.key) && endpointHelp(plan), f.default && !f.secret && `Default: ${f.default}.`].filter(Boolean).join(' ')) || null;
+    const label = own?.[0] || (f.required ? f.label : `${f.label} (optional)`);
     const oninput = (e) => {
       values[f.key] = e.target.value;
       // A Storage Box style address contains the user name.
@@ -206,7 +211,7 @@ export function destinationForm({ type, plan, name, mode = 'new', onChange = () 
     return el;
   }
 
-  const mustRegion = needsRegion(plan);
+  const mustRegion = needsRegion(plan) && !simple; // it is part of the endpoint, too
   const applyRegion = (next) => {
     region = next;
     const filled = prefill(type, plan, region);
@@ -218,7 +223,7 @@ export function destinationForm({ type, plan, name, mode = 'new', onChange = () 
   };
   let regionInput = null;
   if (mustRegion && !plan.regions?.length) regionInput = h('input', { type: 'text', spellcheck: 'false', autocomplete: 'off', oninput: (e) => applyRegion(e.target.value.trim().toLowerCase()) });
-  else if (mustRegion || plan?.regions?.length > 1) {
+  else if (!simple && (mustRegion || plan?.regions?.length > 1)) {
     regionInput = h('select', { value: region, onchange: (e) => applyRegion(e.target.value) },
       mustRegion && h('option', { value: '' }, 'Choose a region…'),
       plan.regions.map((r) => h('option', { value: r }, r)));
@@ -231,8 +236,8 @@ export function destinationForm({ type, plan, name, mode = 'new', onChange = () 
     if (mustRegion && !validRegion.test(region)) return `Choose the region first. ${regionWhere(plan)}`;
     return form.ok ? '' : 'Test the connection first, so you know the backup can be written.';
   };
-  const shown = type.fields.filter((f) => !advanced.has(f.key) && !(regionSelect && f.key === 'region'));
-  const rest = type.fields.filter((f) => advanced.has(f.key));
+  const shown = type.fields.filter((f) => (simple ? names[f.key] || f.required : !advanced.has(f.key) && !(regionSelect && f.key === 'region')));
+  const rest = simple ? [] : type.fields.filter((f) => advanced.has(f.key));
 
   form.input = () => {
     const params = {}, secrets = {};
@@ -251,7 +256,7 @@ export function destinationForm({ type, plan, name, mode = 'new', onChange = () 
     }
     const missing = type.fields.filter((f) => f.required && !values[f.key].trim());
     if (missing.length) {
-      replace(result, notice('bad', `Fill in: ${missing.map((f) => f.label).join(', ')}.`));
+      replace(result, notice('bad', `Fill in: ${missing.map((f) => names[f.key]?.[0] || f.label).join(', ')}.`));
       inputs[missing[0].key]?.focus();
       return;
     }
@@ -283,12 +288,14 @@ export function destinationForm({ type, plan, name, mode = 'new', onChange = () 
   }
 
   form.el = h('form', { class: 'dest', onsubmit: (e) => { e.preventDefault(); testButton.click(); } },
-    type.help && h('p', { class: 'muted' }, type.help),
+    !simple && type.help && h('p', { class: 'muted' }, type.help),
     regionSelect, shown.map(control),
     rest.length > 0 && h('details', h('summary', 'Advanced settings'), rest.map(control)),
     h('div', { class: 'actions' }, null));
   const testButton = action('Test connection', test, '');
   testButton.type = 'submit';
+  testButton.hidden = simple;
+  form.check = async () => { if (!form.ok) await test(); return form.ok; };
   form.el.lastChild.append(testButton);
   // Submitting the form (Enter) runs the same test.
   testButton.addEventListener('click', (e) => e.preventDefault());
@@ -301,11 +308,12 @@ export const formsProblem = (forms) => (!forms.length ? 'Connect the storage fir
 
 // Storage the user already has: choose its kind, then fill in its form.
 // onForm(form) is called with every new form; taken() lists names in use.
-export function ownStorage(types, { label = 'Kind of storage', initial = types[0].name, taken = () => [], mode, onForm }) {
+export function ownStorage(types, { label = 'Kind of storage', initial = types[0].name, taken = () => [], mode, given, onForm }) {
   const holder = h('div');
   const pick = (chosen) => {
     const type = types.find((t) => t.name === chosen) || types[0];
-    const form = destinationForm({ type, name: uniqueName(type.name, taken()), mode });
+    const known = given?.type === type.name ? given : undefined;
+    const form = destinationForm({ type, name: known?.name || uniqueName(type.name, taken()), mode, given: known });
     replace(holder, form.el);
     onForm(form, type.name);
   };
@@ -327,7 +335,7 @@ export function planConnect(ranked, types, opts) {
     : ['Create the storage and set a password or SSH key for it.', 'Open the control panel'];
   form.el = h('div', { class: 'plan-connect' },
     h('h3', planName(ranked)),
-    h('ol', { class: 'steps-inline' },
+    guides[plan.id] ? h('details', { open: true }, h('summary', 'How to get the account, step by step'), guideSteps(plan.id)) : h('ol', { class: 'steps-inline' },
       h('li', external(plan.signup_url, `Sign up with ${plan.provider}`), '. You pay them directly.'),
       h('li', what[0], ' ', external(plan.keys_url, what[1])),
       h('li', 'Paste the details below and test them.')),

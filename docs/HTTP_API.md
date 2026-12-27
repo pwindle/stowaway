@@ -59,6 +59,8 @@ For `host_key` there is also `"fingerprint": "SHA256:..."` and `"host"`, so that
 | POST /api/backup-apps/{id}/history | `{"sources":[..],"excludes":[..]}` (no sources: all that the app has) | backupapp.History, from the records of the app: `old_versions` has the bytes that old versions would take at most, one number per entry of `history` in `/api/suggest`. Can take a minute |
 | POST /api/test-destination | app.DestinationInput | `{"ok": true, "exists": false}` |
 | POST /api/passphrase | `{"entropy":".."}` | `{"passphrase":".."}`: another suggestion. `entropy`, anything hard to guess, is mixed into the random numbers of the system; it may be missing |
+| GET /api/settings-file | | app.SettingsFile: the settings of this computer to keep or take elsewhere, without secrets |
+| POST /api/settings-file | app.SettingsFile | `{"settings": app.Config, "missing": [..]}`: checked, but nothing is changed. `missing` are folders that this computer does not have |
 | POST /api/setup | app.SetupRequest (`entropy` is mixed into the new keys) | app.SetupResult |
 | PUT /api/destinations/{name}/secrets | `{"secrets": {..}}` | `{"ok": true}` |
 | GET /api/cost | | app.CostReport |

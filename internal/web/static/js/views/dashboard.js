@@ -147,11 +147,11 @@ export function dashboardView(root, app) {
       h('h1', sentence),
       h('div', { class: 'actions' },
         action('Back up now', async () => { const j = await post('/api/backup', { force: false }); drawRunning(j); }, '', { disabled: busy }),
-        action(s.paused ? 'Resume schedule' : 'Pause schedule', async () => {
+        (!s.simple || s.paused) && action(s.paused ? 'Resume schedule' : 'Pause schedule', async () => {
           await post('/api/pause', { paused: !s.paused });
           await app.refresh(); draw();
         }, 'quiet'),
-        button('Restore files', go('#/files'), 'quiet')),
+        button(s.simple ? 'Get files back' : 'Restore files', go('#/files'), 'quiet')),
       busy && h('p', { class: 'help' }, 'Another job can start once the one below has finished.')));
     drawRunning(s.running);
 
@@ -160,21 +160,21 @@ export function dashboardView(root, app) {
       s.problems?.length > 0 && section(s.healthy ? 'Good to know' : 'To fix',
         h('ul', { class: 'problems' }, problemList(s).map(problemRow))),
       h('div', { class: 'two-col' },
-        section('Voyage log', manifest([
+        section(s.simple ? 'Your backup' : 'Voyage log', manifest([
           ['Last backup', last ? fmt.dateTime(last.time) : 'never',
             last && `${fmt.plural(last.stats.files, 'file')}, ${fmt.bytes(last.stats.bytes)}; ${fmt.bytes(last.stats.bytes_uploaded)} sent`],
           last?.stats.errors > 0 && ['Not readable', fmt.plural(last.stats.errors, 'file'), h('a', { href: '#/activity/last-backup' }, 'see which')],
           ['Next backup', s.paused ? 'paused' : fmt.hasTime(s.next_backup) ? fmt.dateTime(s.next_backup) : 'when you ask', fmt.hasTime(s.next_backup) && !s.paused && fmt.ago(s.next_backup)],
-          ['Last verified', fmt.hasTime(s.last_verified) ? fmt.ago(s.last_verified) : 'not yet', h('a', { href: '#/activity' }, 'verify now')],
+          !s.simple && ['Last verified', fmt.hasTime(s.last_verified) ? fmt.ago(s.last_verified) : 'not yet', h('a', { href: '#/activity' }, 'verify now')],
         ])),
-        section('In the hold', manifest([
+        !s.simple && section('In the hold', manifest([
           stats && ['Space used', fmt.bytes(stats.stored_bytes + stats.trash_bytes),
             stats.trash_bytes > 0 && `${fmt.bytes(stats.trash_bytes)} of it waiting to be deleted`],
           stats && ['Backup points', fmt.num(stats.snapshots), `all of them together take ${fmt.bytes(stats.stored_bytes)}`],
           ['Cost', cost ? (priceKnown(cost) ? `about ${fmt.money(cost.current_usd)} a month` : 'price not known') : '…',
             h('a', { href: '#/cost' }, cost && priceKnown(cost) && cost.saving_usd >= 0.5 ? `save ${fmt.money(cost.saving_usd)} a month` : 'compare providers')],
         ]))),
-      section('Stored with',
+      !s.simple && section('Stored with',
         s.redundancy?.parity > 0 && h('p', `Any ${s.redundancy.data} of ${s.redundancy.data + s.redundancy.parity} can restore everything.`),
         h('ul', { class: 'paths' }, (s.members?.length ? s.members : (s.destinations || []).map((name) => ({ name }))).map(memberRow)),
         s.copies?.length > 0 && [h('h3', 'Second copies'), h('ul', { class: 'paths' }, s.copies.map((c) => copyRow(c, !c.current && syncButton('Bring up to date', c, false))))]));

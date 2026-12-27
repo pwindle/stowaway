@@ -21,6 +21,7 @@ import (
 
 	"stowaway/internal/repo"
 	"stowaway/internal/update"
+	"stowaway/internal/window"
 )
 
 const (
@@ -147,6 +148,7 @@ func refresh(key, dir string) error {
 
 // Uninstall removes what Install made. Settings, keys and backups stay.
 func Uninstall(p Place) error {
+	window.CloseFrom(p.Dir)
 	program := filepath.Join(p.Dir, update.Program)
 	if _, err := os.Stat(program); err == nil {
 		if _, err := stop(program); err != nil {

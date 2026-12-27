@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"reflect"
 	"runtime"
 	"slices"
@@ -418,9 +419,9 @@ func (c *cli) config(f *flags, args []string) error {
 		}
 		return c.testNotification()
 	}
-	want := map[string]int{"show": 1, "get": 2, "set": 3}
+	want := map[string]int{"show": 1, "get": 2, "set": 3, "export": 2, "import": 2}
 	if len(pos) == 0 || want[pos[0]] != len(pos) {
-		return usagef("Use \"config show\", \"config get <key>\" or \"config set <key> <value>\".")
+		return usagef("Use \"config show\", \"config get <key>\", \"config set <key> <value>\", \"config export <file>\" or \"config import <file>\".")
 	}
 	a, err := c.open(true)
 	if err != nil {
@@ -430,6 +431,12 @@ func (c *cli) config(f *flags, args []string) error {
 	cfg := a.Config()
 	if pos[0] == "show" {
 		return c.printJSON(cfg)
+	}
+	switch pos[0] {
+	case "export":
+		return c.exportSettings(a, pos[1])
+	case "import":
+		return c.importSettings(a, pos[1])
 	}
 	if pos[0] == "set" && pos[1] == "history" {
 		h, err := historyChoice(pos[2])
@@ -471,6 +478,46 @@ func (c *cli) config(f *flags, args []string) error {
 	if *asJSON {
 		return c.printJSON(a.Config())
 	}
+	return nil
+}
+
+func (c *cli) exportSettings(a *app.App, path string) error {
+	f, err := a.ExportSettings()
+	if err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // never over something else
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(append(b, '\n'))
+	if err := errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	c.note("Saved the settings to %s. Passwords, keys and the passphrase are not in it.", escape(path))
+	return nil
+}
+
+func (c *cli) importSettings(a *app.App, path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	r, err := app.ParseSettings(b)
+	if err != nil {
+		return err
+	}
+	if err := a.UpdateConfig(r.Settings); err != nil {
+		return err
+	}
+	for _, m := range r.Missing {
+		c.note("This computer has no folder %s.", escape(m))
+	}
+	c.note("Took over the settings. The storage of this computer is unchanged.")
 	return nil
 }
 

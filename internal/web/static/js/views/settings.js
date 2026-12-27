@@ -10,6 +10,7 @@ import { historyView, takeOut } from '../history.js';
 import { copyRow, syncCopy, addCopyDialog } from '../copies.js';
 import { scheduleEditor, historyName } from './setup.js';
 import { updatesView } from '../updates.js';
+import { exportSettings, importSettings } from '../settingsfile.js';
 
 const DAY = 864e11; // nanoseconds
 const RULES = ['within_ns', 'last', 'hourly', 'daily', 'weekly', 'monthly', 'yearly'];
@@ -119,7 +120,7 @@ export function settingsView(root, app, [anchor, target]) {
             d.secret_keys?.length > 0 && type && button('Update sign-in details', () => credentials(d, type), 'small quiet'),
             redundant && button('Replace…', () => replaceOne(d.name), 'small quiet', { 'aria-label': `Replace ${d.name}` })));
       })),
-      h('p', { class: 'muted' }, 'To change provider, use ', h('a', { href: '#/cost' }, 'Move on the Cost page'), '. It copies your history across.'));
+      !cfg.simple && h('p', { class: 'muted' }, 'To change provider, use ', h('a', { href: '#/cost' }, 'Move on the Cost page'), '. It copies your history across.'));
     destinations.id = 'storage';
 
     // Old backups keep what is left out from now on, and it costs until they go.
@@ -138,9 +139,9 @@ export function settingsView(root, app, [anchor, target]) {
         const p = await pickFolder();
         if (p && !cfg.sources.includes(p)) { cfg.sources.push(p); drawSources(); space.changed(); }
       }, 'quiet small'),
-      space.el,
+      !cfg.simple && [space.el,
       check('Skip the built-in exclusions (caches, temporary files)', cfg.no_default_excludes, (v) => { cfg.no_default_excludes = v; }),
-      check('Also download and back up online-only cloud files', cfg.include_cloud_files, (v) => { cfg.include_cloud_files = v; }, 'OneDrive and similar. This can fill your disk and use a lot of data.'),
+      check('Also download and back up online-only cloud files', cfg.include_cloud_files, (v) => { cfg.include_cloud_files = v; }, 'OneDrive and similar. This can fill your disk and use a lot of data.')],
       save('Save folders', ['sources', 'excludes', 'no_default_excludes', 'include_cloud_files'], null, offerOld), old);
     folders.id = 'folders';
 
@@ -201,6 +202,26 @@ export function settingsView(root, app, [anchor, target]) {
       });
     }
 
+    const view = (simple, label, cls) => action(label, async () => {
+      await put('/api/config', { ...(await get('/api/config')), simple });
+      await app.refresh();
+      app.go(location.hash);
+    }, cls);
+    const file = section('Settings file',
+      h('p', 'Save all settings to a file, to keep them or to use them on another computer. The file does not hold your passphrase, passwords, or access keys. It does name your folders, where the backup is, and where messages go, so do not make it public.'),
+      h('div', { class: 'actions' },
+        action('Save settings to a file', exportSettings, 'quiet'),
+        action('Use settings from a file…', async () => { if (await importSettings()) { await app.refresh(); app.go(location.hash); } }, 'quiet')));
+    if (cfg.simple && !goal) {
+      return h('div',
+        folders,
+        section('Starting by itself', auto),
+        destinations,
+        section('Updates', updates),
+        section('More settings',
+          h('p', 'You see the simple view, with only what most people need. Everything else works by itself with good choices.'),
+          h('div', { class: 'actions' }, view(false, 'Show all settings', 'quiet'))));
+    }
     return h('div',
       folders,
       section('Schedule and speed',
@@ -231,7 +252,11 @@ export function settingsView(root, app, [anchor, target]) {
       destinations,
       copies,
       section('Updates', updates),
-      section('Keys', h('p', 'Each of these can open the backup on its own.'), keys));
+      section('Keys', h('p', 'Each of these can open the backup on its own.'), keys),
+      file,
+      section('Simple view',
+        h('p', 'Shows only what most people need. Your settings stay as they are, and you can come back at any time.'),
+        h('div', { class: 'actions' }, view(!cfg.simple, cfg.simple ? 'Show all settings' : 'Use the simple view', 'quiet'))));
   });
 
   function loadAutostart() {

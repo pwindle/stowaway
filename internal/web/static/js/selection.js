@@ -78,10 +78,12 @@ export function measurement(selection, delay = 350) {
       const own = ++round;
       timer = setTimeout(async () => {
         abort = new AbortController();
+        const began = Date.now();
         try {
           const usage = await post('/api/usage', { sources, excludes, ...(fast !== undefined && { fast }) }, { signal: abort.signal });
           if (own !== round) return;
           m.usage = usage;
+          m.took = fast === undefined ? '' : fmt.duration((Date.now() - began) / 1000); // only of a scan that was asked for
         } catch (e) {
           if (own !== round) return;
           m.error = e;
@@ -102,7 +104,7 @@ export function measurement(selection, delay = 350) {
 }
 
 const SCANS = [
-  ['fast', 'Fast scan (recommended)', 'Fast scan: about 10 seconds for a large drive. Windows asks for administrator permission, because this reads the drive’s own list of files. Stowaway only reads names, sizes, and dates with it, and changes nothing.'],
+  ['fast', 'Fast scan (recommended)', 'Fast scan: about 10 seconds for a large drive. Windows may ask for your permission first. Stowaway only reads names, sizes, and dates, and changes nothing.'],
   ['normal', 'Normal scan', 'Normal scan: looks through the folders one by one. It needs no permission, but takes longer, up to a few minutes on a slow drive.'],
 ];
 
@@ -136,7 +138,7 @@ export function spaceView(measure, { excludes, setExcludes, groups = [], note, o
     const u = measure.usage;
     if (measure.error) return redraw(figure, failure(measure.error, () => measure.update()));
     if (!u) {
-      if (measure.busy) return redraw(figure, loading(measure.asking ? 'Scanning. Windows asks for your permission first: if you see no question, look for a blinking shield in the taskbar.' : 'Measuring. Large folders can take a few minutes; you can continue meanwhile.'), !measure.asking && canFast && h('p', button('Switch to the fast scan', () => { how = 'fast'; measure.scan(true); }, 'quiet small')));
+      if (measure.busy) return redraw(figure, loading(measure.asking ? 'Scanning. If Windows asks for your permission, choose Yes. Nothing happening? Look for a blinking shield in the taskbar.' : 'Measuring. Large folders can take a few minutes; you can continue meanwhile.'), !measure.asking && canFast && h('p', button('Switch to the fast scan', () => { how = 'fast'; measure.scan(true); }, 'quiet small')));
       if (canFast && measure.any()) return redraw(figure, h('p', 'Finds what takes the space, and what you could leave out.'), scanButton('Scan my files'));
       return redraw(figure, onDemand ? button('Measure what takes the space', () => measure.update(), 'quiet small') : h('p', { class: 'muted' }, 'Choose at least one folder.'));
     }
@@ -144,7 +146,7 @@ export function spaceView(measure, { excludes, setExcludes, groups = [], note, o
       h('p', { class: 'big-figure' }, fmt.bytes(u.bytes)),
       h('p', `${fmt.plural(u.files, 'file')} to protect.`, u.monthly_usd > 0 && ` About ${fmt.money(u.monthly_usd)} a month, without history.`),
       u.errors > 0 && h('p', { class: 'muted' }, `${fmt.plural(u.errors, 'item')} could not be read.`),
-      u.fast_error && h('p', { class: 'muted' }, `This is from the normal scan: ${u.fast_error}.`),
+      (measure.took || u.fast_error) && h('p', { class: 'muted' }, u.fast_error ? `The fast scan did not work, so this is from the normal scan${measure.took && ` (${measure.took})`}. Reason: ${u.fast_error}.` : `${u.fast ? 'Fast' : 'Normal'} scan, ${measure.took}.`),
       measure.busy && h('p', { class: 'muted' }, 'Checking the figures again…'),
       canFast && !measure.busy && scanButton('Scan again', 'quiet'));
   }

@@ -7,6 +7,8 @@ import { button, action, field, check, radios, notice, manifest, fill, pickFolde
 import { measurement, spaceView, folderPattern } from '../selection.js';
 import { oldVersions } from '../estimate.js';
 import { randomPad } from '../entropy.js';
+import { whatIf } from '../whatif.js';
+import { saveText, applySettings } from '../settingsfile.js';
 import { storageTypes, rankingTable, flatComparison, planConnect, ownStorage, formsProblem, planName, planFacts, uniqueName } from '../storage.js';
 
 const TIMES = [
@@ -59,11 +61,28 @@ export function startOverView(root, app, start) {
   return () => {};
 }
 
+// The recovery key as a card, with ways to keep it.
+export function keySheet(result) {
+  const key = result?.recovery_key || '';
+  return [
+    h('div', { class: 'keycard' },
+      h('p', { class: 'stamp' }, 'Stowaway recovery key'),
+      h('ol', { class: 'keygroups' }, key.split('-').map((g) => h('li', g))),
+      h('p', { class: 'small-text' }, `Backup ${String(result?.repo_id || '').slice(0, 12)} · made ${new Date().toLocaleDateString()}`)),
+    h('div', { class: 'actions no-print' },
+      button('Print', () => window.print(), 'quiet'),
+      button('Save to a file', () => saveText('stowaway-recovery-key.txt', `Stowaway recovery key\r\n\r\n${key}\r\n\r\nBackup: ${result?.repo_id}\r\nMade: ${new Date().toISOString()}\r\n\r\nKeep this somewhere other than the computer you back up.\r\n`), 'quiet')),
+  ];
+}
+
+const rules = (p) => JSON.stringify(Object.entries(p || {}).filter(([, v]) => v).sort(([a], [b]) => (a < b ? -1 : 1)));
+
 // replaceExisting: this computer is set up already and the user chose to start over.
-export function setupView(root, app, { replaceExisting = false } = {}) {
+// imported: the settings of a file. onStart goes back to the choice of the setup.
+export function setupView(root, app, { replaceExisting = false, existing = false, imported = null, onStart } = {}) {
   const st = {
-    existing: false, step: 0,
-    sources: [], excludes: [], schedule: { mode: 'interval', every_minutes: 60 },
+    existing, step: 0,
+    sources: [...(imported?.sources || [])], excludes: [...(imported?.excludes || [])], schedule: { ...(imported?.schedule || { mode: 'interval', every_minutes: 60 }) }, fileRules: !!imported,
     suggest: null, history: '', logs: null, entropy: '', copyPath: '', copyError: '',
     spread: false, choice: 'recommended', chosen: null, filter: {}, ownType: 'local',
     forms: [], redundancy: { data: 1, parity: 0 },
@@ -173,7 +192,8 @@ export function setupView(root, app, { replaceExisting = false } = {}) {
     const choices = st.suggest?.history || [];
     if (!choices.length) return null;
     // A shorter history would thin out what is in an existing backup already.
-    st.history ||= st.existing ? 'forever' : st.suggest.default_history;
+    if (st.fileRules && !st.history) st.history = choices.find((c) => rules(c.policy) === rules(imported.retention))?.id || '';
+    if (!st.fileRules) st.history ||= st.existing ? 'forever' : st.suggest.default_history;
     const extras = choices.map((c) => h('strong', { class: 'sub' }));
     const label = () => choices.forEach((c, i) => {
       const bytes = extraBytes(c.id);
@@ -193,7 +213,8 @@ export function setupView(root, app, { replaceExisting = false } = {}) {
     });
     listening.push(measure.on(estimate.draw));
     return h('div',
-      h('div', { 'aria-live': 'polite' }, radios('History: how long old versions are kept', choices.map((c, i) => [c.id, historyName(c, !st.existing && st.suggest.default_history), [c.help, extras[i]]]), st.history, (v) => { st.history = v; estimate.draw(); })),
+      h('div', { 'aria-live': 'polite' }, radios('History: how long old versions are kept', choices.map((c, i) => [c.id, historyName(c, !st.existing && st.suggest.default_history), [c.help, extras[i]]]), st.history, (v) => { st.history = v; st.fileRules = false; estimate.draw(); })),
+      st.fileRules && !st.history && h('p', { class: 'help' }, 'Your settings file has its own rules, and they are used unless you choose one of these.'),
       st.existing && h('p', { class: 'help' }, 'A shorter history also deletes older versions of the other computers in this backup.'),
       estimate.el);
   }
@@ -216,7 +237,7 @@ export function setupView(root, app, { replaceExisting = false } = {}) {
     });
     add(stage, [
       header('What should be kept safe?', 'Everything is encrypted on this computer before it leaves. Whoever stores it sees only sealed parcels: no file names, no contents.'),
-      box, nav(null, next),
+      box, nav(onStart || null, next),
       h('p', { class: 'aside' }, 'Already have a Stowaway backup, from this or another computer? ',
         button('Connect to an existing backup', () => { st.existing = true; st.history = ''; st.forms = []; go(0); }, 'link')),
     ]);
@@ -332,6 +353,7 @@ export function setupView(root, app, { replaceExisting = false } = {}) {
             ]),
             planFacts(pick.plan).map((t) => h('p', { class: 'muted' }, t)),
             !isBest && button('Back to the cheapest', () => { st.chosen = null; draw(); }, 'link')),
+          whatIf({ ownGB: measure.usage ? gbNow : null, filter: st.filter, signal: abort.signal }),
           flatComparison(pick.cost.total_usd, single.references, gbNow));
         replace(others,
           h('h2', 'Other providers'),
@@ -395,6 +417,7 @@ export function setupView(root, app, { replaceExisting = false } = {}) {
       });
       st.passphrase = st.entropy = '';
       await addHomeCopy();
+      await applyImported();
       go(3);
     });
     add(stage, [
@@ -417,6 +440,16 @@ export function setupView(root, app, { replaceExisting = false } = {}) {
   }
 
   // A copy that cannot be added does not undo the setup.
+  // The rest of the settings file: what the steps here do not ask for.
+  async function applyImported() {
+    if (!imported) return;
+    try {
+      await applySettings({ ...imported, sources: st.sources, excludes: st.excludes, schedule: st.schedule }, st.fileRules ? ['simple'] : ['simple', 'retention']);
+    } catch (e) {
+      toast(`Your backup is set up, but the rest of the settings file could not be used: ${e.message}`, 'bad');
+    }
+  }
+
   async function addHomeCopy() {
     const path = st.copyPath.trim();
     if (!path) return;
@@ -450,18 +483,7 @@ export function setupView(root, app, { replaceExisting = false } = {}) {
     add(stage, [
       header('Keep this recovery key', 'This is the only time it is shown. It opens the backup if you forget the passphrase. Anyone holding it can read your files, so keep it like a spare house key.'),
       copyFailure(),
-      h('div', { class: 'keycard' },
-        h('p', { class: 'stamp' }, 'Stowaway recovery key'),
-        h('ol', { class: 'keygroups' }, groups.map((g) => h('li', g))),
-        h('p', { class: 'small-text' }, `Backup ${String(st.result?.repo_id || '').slice(0, 12)} · made ${new Date().toLocaleDateString()}`)),
-      h('div', { class: 'actions no-print' },
-        button('Print', () => window.print(), 'quiet'),
-        button('Save to a file', () => {
-          const blob = new Blob([`Stowaway recovery key\r\n\r\n${key}\r\n\r\nBackup: ${st.result?.repo_id}\r\nMade: ${new Date().toISOString()}\r\n\r\nKeep this somewhere other than the computer you back up.\r\n`], { type: 'text/plain' });
-          const url = URL.createObjectURL(blob);
-          h('a', { href: url, download: 'stowaway-recovery-key.txt' }).click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }, 'quiet')),
+      keySheet(st.result),
       h('form', { class: 'narrow no-print', onsubmit: (e) => { e.preventDefault(); next(); } },
         field(`To check you have it, type group ${ask + 1}`, h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', class: 'mono', oninput: (e) => { typed = e.target.value; } }), 'Four characters. Capitals do not matter.'),
         msg),
@@ -510,26 +532,30 @@ export function setupView(root, app, { replaceExisting = false } = {}) {
     add(stage, [header('Where is the backup?', 'Enter the same storage details as on the computer that made it.'), box]);
     fill(box, storageTypes, (types) => {
       const holder = h('div');
-      let count = 1;
+      const known = imported?.destinations || [];
+      let count = Math.max(1, known.length);
       const forms = st.forms = []; // kept when another step is opened from the top
-      st.redundancy = { data: 1, parity: 0 };
+      st.redundancy = known.length ? { ...imported.redundancy } : { data: 1, parity: 0 };
       const draw = () => {
         forms.length = count;
         replace(holder, Array.from({ length: count }, (_, i) => ownStorage(types, {
           label: count > 1 ? `Storage ${i + 1} of ${count}` : 'Kind of storage',
-          initial: 's3', mode: 'existing',
+          initial: known[i]?.type || 's3', given: known[i], mode: 'existing',
           taken: () => forms.filter((f, j) => f && j !== i).map((f) => f.input().name),
           onForm: (form) => { forms[i] = form; },
         })));
       };
       draw();
+      const now = `${st.redundancy.data}+${st.redundancy.parity}`;
       const layout = field('How was it stored?', h('select', {
+        value: now,
         onchange: (e) => {
           const [d, p] = e.target.value.split('+').map(Number);
           st.redundancy = { data: d, parity: p }; count = d + p; draw();
         },
-      }, h('option', { value: '1+0' }, 'In one place'), h('option', { value: '1+1' }, 'Mirrored in two places'), h('option', { value: '2+1' }, 'Spread over three places')));
-      return h('div', layout, holder, nav(() => { st.existing = false; st.history = ''; st.redundancy = { data: 1, parity: 0 }; st.forms = []; go(0); }, button('Continue', () => {
+      }, h('option', { value: '1+0' }, 'In one place'), h('option', { value: '1+1' }, 'Mirrored in two places'), h('option', { value: '2+1' }, 'Spread over three places'),
+      !['1+0', '1+1', '2+1'].includes(now) && h('option', { value: now }, `${st.redundancy.data}+${st.redundancy.parity}, as in the settings file`)));
+      return h('div', layout, holder, nav(() => { if (existing && onStart) return onStart(); st.existing = false; st.history = ''; st.redundancy = { data: 1, parity: 0 }; st.forms = []; go(0); }, button('Continue', () => {
         const missing = formsProblem(forms);
         if (missing) return toast(missing, 'bad');
         go(1);
@@ -571,14 +597,15 @@ export function setupView(root, app, { replaceExisting = false } = {}) {
         st.result = await post('/api/setup', {
           destinations: st.forms.map((f) => f.input()), redundancy: st.redundancy, existing: true, replace: replaceExisting,
           passphrase: isPass ? st.passphrase : '', recovery_key: isPass ? '' : st.recoveryInput,
-          sources: st.sources, excludes: st.excludes, schedule: st.schedule, history: st.history,
+          sources: st.sources, excludes: st.excludes, schedule: st.schedule, history: st.history || 'forever',
         });
         st.passphrase = st.recoveryInput = '';
+        await applyImported();
         go(3);
       }))]);
     fill(box, loadSuggest, selectionForm);
   }
 
   go(0);
-  return () => { abort.abort(); measure.stop(); app.unguard(); };
+  return () => { abort.abort(); measure.stop(); app.unguard?.(); };
 }

@@ -4,13 +4,10 @@ import { get, post, subscribe } from '../api.js';
 import * as fmt from '../format.js';
 import { button, action, field, check, notice, manifest, section, fill, modal, jobProgress, loading, failure, toast, confirmDialog } from '../ui.js';
 import { rankingTable, flatComparison, planConnect, storageTypes, planName, uniqueName, formsProblem } from '../storage.js';
+import { fromSlider, toSlider } from '../whatif.js';
 
 const STEPS = [25, 50, 100, 200, 350, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000];
 const recommend = (size, data = 1, parity = 0, filter = {}, signal) => post('/api/recommend', { size_gb: size, data, parity, filter }, { signal });
-
-// Sizes on a logarithmic slider, 1 GB to 20 TB.
-const fromSlider = (v) => { const x = 10 ** (v / 1000 * Math.log10(20000)); const m = 10 ** Math.max(0, Math.floor(Math.log10(x)) - 1); return Math.round(x / m) * m; };
-const toSlider = (g) => Math.round(1000 * Math.log10(Math.max(1, g)) / Math.log10(20000));
 
 function chart(points, refs, userGB) {
   // Drawn at about the size it is shown, so labels stay readable on a phone.
