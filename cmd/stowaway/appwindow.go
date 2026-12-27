@@ -24,6 +24,8 @@ var appBrowsers = []struct {
 	{"vivaldi", "Vivaldi.app", []string{"vivaldi-stable", "vivaldi", "com.vivaldi.Vivaldi"}},
 }
 
+var extraBrowserArgs []string // for tests
+
 // openPage shows an address in a window without the parts of a browser, or else
 // in the browser. window says which.
 func openPage(url string) (window bool, err error) {
@@ -40,6 +42,7 @@ func appWindow(goos, url string) *exec.Cmd {
 	// A browser that was never used first asks questions, and shows nothing until
 	// they are answered. It asks them when it is opened on its own instead.
 	args := []string{"--app=" + url, "--window-size=1200,860", "--no-first-run", "--no-default-browser-check"}
+	args = append(args, extraBrowserArgs...)
 	switch goos {
 	case "darwin":
 		for _, b := range appBrowsers {
