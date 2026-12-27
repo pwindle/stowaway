@@ -360,7 +360,7 @@ func (c *cli) putInPlace(u *updater, names []string, version, addr string, resta
 			u.mu.Unlock()
 			if reopen && !openWindow(u.dir(), u.home) {
 				if link, err := svc.loginURL(ctx, true); err == nil {
-					openBrowser(link)
+					openPage(link)
 				}
 			}
 			return nil

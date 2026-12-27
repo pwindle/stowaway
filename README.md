@@ -6,7 +6,8 @@ Computer backup that encrypts everything before it leaves your machine and store
 whichever provider you like. By default it suggests the cheapest one for the amount of data you have.
 
 One program, no account with us, no server of ours. It runs on Windows, macOS, and Linux. On Windows it has
-a window of its own; elsewhere it opens a page in your browser. There is a command line, too.
+a window of its own. On macOS and Linux it opens a window of Chrome, Edge, Brave, Chromium, or Vivaldi without tabs, or
+a page in your browser if you have none of them. There is a command line, too.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">

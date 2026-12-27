@@ -26,6 +26,11 @@ jobs:
           node-version: 22
       - run: go vet ./...
       - run: go test -timeout 30m ./...
+      # The page has to load in the browser of these machines, without tabs.
+      - if: runner.os != 'Windows'
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} go test -count=1 -run TestRealAppWindow -v ./cmd/stowaway
+        env:
+          STOWAWAY_TEST_BROWSER: "1"
   race:
     runs-on: ubuntu-latest
     timeout-minutes: 60

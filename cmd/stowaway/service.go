@@ -321,7 +321,7 @@ func startService(ctx context.Context, exe, home, addr string, patience time.Dur
 
 func (c *cli) ui(f *flags, args []string) error {
 	printOnly := f.Bool("print", false, "print the login link instead of opening the page")
-	inBrowser := f.Bool("browser", false, "open the browser, not the window of Stowaway (Windows)")
+	inBrowser := f.Bool("browser", false, "open an ordinary browser tab, not a window of its own")
 	forWindow := f.Bool("for-window", false, "print what the window needs, as JSON")
 	if err := f.none(args); err != nil {
 		return err
@@ -355,13 +355,23 @@ func (c *cli) ui(f *flags, args []string) error {
 		c.say("%s", url)
 		return nil
 	}
-	if err := openBrowser(url); err != nil {
+	own := false
+	if *inBrowser {
+		err = openBrowser(url)
+	} else {
+		own, err = openPage(url)
+	}
+	if err != nil {
 		// The first link may have been made to expire quickly.
 		if url, err = svc.loginURL(c.ctx, false); err != nil {
 			return err
 		}
 		c.note("Could not open a browser. Open this link within two minutes:")
 		c.say("%s", url)
+		return nil
+	}
+	if own {
+		c.note("Opened Stowaway. For an ordinary browser tab, use \"stowaway ui --browser\".")
 		return nil
 	}
 	c.note("Opened Stowaway in your browser.")
