@@ -34,6 +34,8 @@ var notable = map[string]struct {
 }{
 	ProblemVerifyFailed:    {0, "a check found damage in the backup"},
 	ProblemSuspicious:      {0, "most files vanished or changed at once"},
+	ProblemVanished:        {0, "something else deleted backups from the storage"},
+	ProblemCopyHasMore:     {0, "backups are missing that a copy still has"},
 	ProblemStale:           {0, "there has been no good backup for days"},
 	ProblemNeverBackedUp:   {48 * time.Hour, "nothing has been backed up yet"},
 	ProblemLastFailed:      {24 * time.Hour, "backups keep failing"},

@@ -96,7 +96,7 @@ export function settingsView(root, app, [anchor, target]) {
 
     const url = h('input', { type: 'url', spellcheck: 'false', autocomplete: 'off', placeholder: 'https://ntfy.sh/your-secret-topic', value: cfg.notify.url || '', oninput: (e) => { cfg.notify.url = e.target.value.trim(); } });
     const notifications = section('Notifications',
-      h('p', 'Stowaway tells you when something needs your attention. What is sent to an address only says what kind of problem it is and on which computer.'),
+      h('p', 'Stowaway works silently. You get a message only when something is really wrong, for example when there has been no good backup for days or the backup is damaged, and again once a week while it lasts. What is sent to an address only says what kind of problem it is and on which computer.'),
       check('Show a notification on this computer', cfg.notify.desktop, (v) => { cfg.notify.desktop = v; }),
       field('Also send to an address (optional)', url, 'It receives the message as plain text. ntfy.sh works, for example https://ntfy.sh/your-secret-topic. Pick a topic nobody can guess.'),
       h('div', { class: 'actions' },

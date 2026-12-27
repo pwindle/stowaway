@@ -121,12 +121,35 @@ func trayState(st *app.Status) tray.State {
 		s.Tip = "Stowaway: not set up yet"
 	case st.Running != nil:
 		s.Look = tray.Busy
-	case len(st.Problems) > 0:
+	case trayProblem(st) != "":
 		s.Look = tray.Problem
 	case st.Paused:
 		s.Look = tray.Paused
 	}
 	return s
+}
+
+// trayProblem is the first problem worth changing the icon for, or "". The page
+// lists the others: small things such as a file that was locked, things that
+// Stowaway repairs by itself, and failures of the last hours, as a computer is
+// often offline for a while.
+func trayProblem(st *app.Status) string {
+	recent := st.LastBackup != nil && time.Since(st.LastBackup.Time) < 24*time.Hour
+	for i, text := range st.Problems {
+		if i >= len(st.Codes) {
+			return text
+		}
+		switch st.Codes[i] {
+		case app.ProblemPartial, app.ProblemPlainSecrets, app.ProblemCheaper, app.ProblemDegraded:
+		case app.ProblemLastFailed, app.ProblemDestinationDown:
+			if !recent {
+				return text
+			}
+		default:
+			return text
+		}
+	}
+	return ""
 }
 
 // trayLine is the state in a few words.
@@ -141,10 +164,10 @@ func trayLine(st *app.Status) string {
 			what += fmt.Sprintf(", %d%%", min(99, 100*p.BytesDone/p.BytesTotal))
 		}
 		return what
-	case len(st.Problems) > 0 && st.LastBackup == nil:
-		return st.Problems[0]
-	case len(st.Problems) > 0:
-		return "needs a look. " + st.Problems[0]
+	case trayProblem(st) != "" && st.LastBackup == nil:
+		return trayProblem(st)
+	case trayProblem(st) != "":
+		return "needs a look. " + trayProblem(st)
 	case st.Paused:
 		return "Scheduled backups are paused"
 	case st.LastBackup == nil:
