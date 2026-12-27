@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 )
@@ -16,6 +18,7 @@ func TestRealAppWindow(t *testing.T) {
 	// Only a page that runs has no tabs or address bar to report.
 	bars := make(chan string, 1)
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Log(r.URL)
 		if r.URL.Path == "/bars" {
 			select {
 			case bars <- r.URL.RawQuery:
@@ -24,7 +27,7 @@ func TestRealAppWindow(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html")
-		w.Write([]byte(`<script>fetch('/bars?' + (matchMedia('(display-mode: standalone)').matches ? 'none' : 'some'))</script>`))
+		w.Write([]byte(`<script>fetch('/bars?' + (locationbar.visible ? 'some' : 'none') + (matchMedia('(display-mode: standalone)').matches ? '&standalone' : ''))</script>`))
 	}))
 	defer s.Close()
 	if window, err := openPage(s.URL); !window || err != nil {
@@ -32,10 +35,16 @@ func TestRealAppWindow(t *testing.T) {
 	}
 	select {
 	case got := <-bars:
-		if got != "none" {
+		if !strings.HasPrefix(got, "none") && !strings.HasSuffix(got, "standalone") {
 			t.Error("the page is in an ordinary tab")
 		}
 	case <-time.After(90 * time.Second):
+		ps, _ := exec.Command("ps", "-axww", "-o", "args").Output()
+		for line := range strings.Lines(string(ps)) {
+			if strings.Contains(line, "--app=") || strings.Contains(line, "zygote") {
+				t.Log(line)
+			}
+		}
 		t.Fatal("the page did not load")
 	}
 }

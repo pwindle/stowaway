@@ -37,7 +37,9 @@ func openPage(url string) (window bool, err error) {
 // browser for it. On Linux the default browser comes first, if it can do it.
 func appWindow(goos, url string) *exec.Cmd {
 	home, _ := os.UserHomeDir()
-	args := []string{"--app=" + url, "--window-size=1200,860"}
+	// A browser that was never used first asks questions, and shows nothing until
+	// they are answered. It asks them when it is opened on its own instead.
+	args := []string{"--app=" + url, "--window-size=1200,860", "--no-first-run", "--no-default-browser-check"}
 	switch goos {
 	case "darwin":
 		for _, b := range appBrowsers {
