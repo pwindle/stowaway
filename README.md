@@ -1,10 +1,17 @@
-# Stowaway
+<p align="center"><img src="internal/web/static/favicon.svg" width="96" height="96" alt="The Stowaway logo: a sealed crate"></p>
+
+<h1 align="center">Stowaway</h1>
 
 Computer backup that encrypts everything before it leaves your machine and stores it with
 whichever provider you like. By default it suggests the cheapest one for the amount of data you have.
 
 One program, no account with us, no server of ours. It runs on Windows, macOS, and Linux,
 from a web page on your own computer or from the command line.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img src="docs/images/overview-light.png" alt="The overview page: “Yes. Your files were backed up 2 hours ago.”, with the last and next backup, the space used, and the monthly cost">
+</picture>
 
 > **Status: new.** It has a large test suite, but it has only been run against local folders and
 > test servers so far, never against a real cloud account, and nobody independent has audited it. Keep
@@ -38,9 +45,26 @@ from a web page on your own computer or from the command line.
   provider are noticed and put back. You can see which files fill the history, and take them out of old backups.
 - **Checks itself.** Every week it downloads a random sample and verifies it. It warns you when backups
   stop, when data is damaged, and when most of your files change at once, as ransomware does.
-
 - **Stays out of the way.** On Windows an icon next to the clock shows whether all is well, starts or pauses backups, and
   opens the page. New versions install themselves if you like, and are taken back if they do not start.
+
+## How it looks
+
+The pictures show made-up files.
+
+**Choosing what to leave out**, with what each choice saves a month:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/leave-out-dark.png">
+  <img src="docs/images/leave-out-light.png" alt="The setup after a scan: installed games, AI models, and other groups with their size and monthly cost, and a warning where something may be yours">
+</picture>
+
+**Getting files back** from any point in time:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/files-dark.png">
+  <img src="docs/images/files-light.png" alt="The files page: a timeline of backups, and the files of the chosen one to download or restore">
+</picture>
 
 ## Start
 
@@ -93,6 +117,13 @@ For comparison, Backblaze Computer Backup costs $8.25 a month for one computer w
 limit. **Below about 1 TB, storage of your own is cheaper; with much more than 2 TB, that flat rate wins.** What you
 get besides is your own keys, your choice of provider, any number of computers, network drives, and as much
 history as you like.
+
+The cost page compares what you pay, here for 434 GB of made-up data:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cost-dark.png">
+  <img src="docs/images/cost-light.png" alt="The cost page: what the backup costs a month, whether switching would save anything, and the prices of flat-rate services">
+</picture>
 
 [docs/STORAGE.md](docs/STORAGE.md) compares the other ways: Sia and other crypto storage, cloud drives, and
 your own disks.
@@ -157,7 +188,8 @@ credentials and your passphrase or recovery key.
 [docs/FORMAT.md](docs/FORMAT.md) describes the stored format in enough detail to write an
 independent reader. [docs/HTTP_API.md](docs/HTTP_API.md) describes the local API.
 
-Run the tests with `go test ./...`. They need no network and no accounts.
+Run the tests with `go test ./...`. They need no network and no accounts. After changing the web page, retake the pictures
+above with `node --experimental-websocket internal/web/dev/shots.mjs`, which needs Chrome.
 
 ## Known limits
 

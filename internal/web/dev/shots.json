@@ -1,0 +1,6 @@
+[
+  { "name": "overview", "state": "tidy", "steps": [["backed up"]], "height": 720 },
+  { "name": "leave-out", "state": "unconfigured", "steps": [["Scan my files", "Scan my files"], ["162 GB"]], "top": "Folders", "height": 1000 },
+  { "name": "files", "state": "tidy", "address": "#/files", "steps": [["Pictures", "Documents"], ["budget 2026"]], "height": 780 },
+  { "name": "cost", "state": "tidy", "address": "#/cost", "steps": [["You pay about"]], "height": 772 }
+]

@@ -1,7 +1,8 @@
 // Development stand-in for `stowaway serve`: serves static/ with the same
 // Content-Security-Policy and answers the API with made-up data.
 //   node mock.mjs                      STATE=healthy PORT=7990
-//   http://127.0.0.1:7990/?state=unconfigured|healthy|running|problems|redundant|copies|unknown|never|locked
+//   http://127.0.0.1:7990/?state=unconfigured|healthy|running|problems|redundant|copies|unknown|never|locked|tidy
+// tidy is healthy without the deliberately awkward data, for the pictures in the README (shots.mjs).
 // ?state= also signs in: it sets the session cookie and hands over the key, as
 // `stowaway ui` does with its single-use link (printed at start). The API then
 // enforces the same rules as the real server; see docs/HTTP_API.md "Security".
@@ -81,9 +82,9 @@ mkdir('/C', [['Users', null]]);
 mkdir('/C/Users', [['alex', null]]);
 mkdir('/C/Users/alex', [['Documents', null], ['Pictures', null], ['Desktop', null]]);
 mkdir('/C/Users/alex/Desktop', [['todo.txt', 812, HOUR]]);
-mkdir('/C/Users/alex/Documents', [['Taxes', null], ['Recipes', null], ['lease agreement (signed).pdf', 482113, 90 * DAY], ['budget 2026.xlsx', 39120, 2 * HOUR],
+const documents = [['Taxes', null], ['Recipes', null], ['lease agreement (signed).pdf', 482113, 90 * DAY], ['budget 2026.xlsx', 39120, 2 * HOUR],
   ['<img src=x onerror=alert(1)> "quoted" & odd.txt', 14, 5 * DAY], ['a very long file name that goes on and on to see what happens to the layout when it does not fit anywhere at all, final v7 (2).docx', 120400, 9 * DAY],
-  ['mailbox-export.pst', 2.41e9, 30 * DAY, { stale: true }], ['notes.md', 5300, HOUR]]);
+  ['mailbox-export.pst', 2.41e9, 30 * DAY, { stale: true }], ['notes.md', 5300, HOUR]];
 mkdir('/C/Users/alex/Documents/Taxes', [['2024 return.pdf', 1.2e6, 600 * DAY], ['2025 return.pdf', 1.4e6, 250 * DAY]]);
 mkdir('/C/Users/alex/Documents/Recipes', [['bread.md', 2100, 40 * DAY]]);
 mkdir('/C/Users/alex/Pictures', [['2025', null], ['Camera roll', null]]);
@@ -149,7 +150,7 @@ function copyProblems() {
 
 // ---------- snapshots, keys, jobs, config
 function snapshot(t, i) {
-  const errors = i === 0 ? 3 : 0;
+  const errors = i === 0 && state !== 'tidy' ? 3 : 0;
   return { id: hex(32), time: iso(t), host: 'ALEX-LAPTOP', os: 'windows', sources: ['C:\\Users\\alex\\Documents', 'C:\\Users\\alex\\Pictures'], tree: hex(32), version: '0.1.0',
     stats: { files: 48211 - i * 3, dirs: 1204, bytes: 412.6e9 - i * 2e7, files_new: 14, files_changed: 6, files_unchanged: 48190, excluded: 920, errors, bytes_new: 8.4e7, bytes_uploaded: 6.1e7, duration_ns: 94e9 },
     errors: errors ? [{ path: '/C/Users/alex/Documents/mailbox-export.pst', error: 'The file is open in another program.', stale: true }, { path: '/C/Users/alex/Desktop/~lock.tmp', error: 'Access is denied.' }, { path: '/C/Users/alex/Pictures/cloud.heic', error: 'The cloud file provider is not running.' }] : undefined };
@@ -160,7 +161,9 @@ const clients = new Set();
 const emit = (type, data) => clients.forEach((res) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`));
 
 function reset(next) {
-  state = next; paused = false; clearInterval(timer); running = null;
+  state = next; paused = false;
+  mkdir('/C/Users/alex/Documents', state === 'tidy' ? documents.filter(([name, , , extra]) => name.length < 60 && !name.startsWith('<') && !extra) : documents);
+  clearInterval(timer); running = null;
   const ages = [2 * HOUR, 3 * HOUR, 4 * HOUR, DAY, DAY + 4 * HOUR, 2 * DAY, 3 * DAY, 4 * DAY, 6 * DAY, 9 * DAY, 13 * DAY, 20 * DAY, 27 * DAY, 41 * DAY, 55 * DAY];
   snapshots = ['unconfigured', 'never'].includes(state) ? [] : ages.map((a, i) => snapshot(now() - a - (state === 'problems' ? 5 * DAY : 0), i));
   keys = [{ id: 'k1', kind: 'passphrase', label: 'main passphrase', created: iso(now() - 60 * DAY), current: false },
@@ -182,8 +185,8 @@ function reset(next) {
   const copies = copiesFor(state);
   config.copies = copies.map(([c]) => c);
   copyState = Object.fromEntries(copies.map(([c, s]) => [c.name, s]));
-  jobs = snapshots.slice(0, 8).map((s, i) => ({ id: `job${i}`, kind: 'backup', state: i === 0 ? 'partial' : 'done', trigger: i % 3 ? 'schedule' : 'user', started: s.time, finished: iso(Date.parse(s.time) + 94000),
-    progress: progress(1), summary: i === 0 ? 'Backed up 48,211 files; 3 could not be read.' : 'Backed up 48,190 files, sent 61 MB.', snapshot_id: s.id, result: s }));
+  jobs = snapshots.slice(0, 8).map((s, i) => ({ id: `job${i}`, kind: 'backup', state: i === 0 && state !== 'tidy' ? 'partial' : 'done', trigger: i % 3 ? 'schedule' : 'user', started: s.time, finished: iso(Date.parse(s.time) + 94000),
+    progress: progress(1), summary: i === 0 && state !== 'tidy' ? 'Backed up 48,211 files; 3 could not be read.' : 'Backed up 48,190 files, sent 61 MB.', snapshot_id: s.id, result: s }));
   if (jobs.length) jobs.splice(2, 0, { id: 'chk', kind: 'check', state: 'done', trigger: 'schedule', started: iso(now() - 3.5 * HOUR), finished: iso(now() - 3.4 * HOUR), progress: progress(1), summary: 'Checked a 256 MB sample. No problems.', result: { snapshots: 15, packs: 6420, packs_read: 8, bytes_read: 2.68e8, blobs: 210000, orphan_packs: 0, problems: [] } });
   if (state === 'problems') jobs.unshift({ id: 'fail', kind: 'backup', state: 'failed', trigger: 'schedule', started: iso(now() - HOUR), finished: iso(now() - HOUR + 4000), progress: progress(0), error: 'The storage provider rejected the access key.' });
   if (state === 'running') start('backup', 'schedule', 0.34);
@@ -262,7 +265,7 @@ function status() {
     ...(state === 'redundant' && d.name === 'hetzner' ? { behind: true } : {}) })) : [];
   return { configured, copies: configured ? copyStatus() : [], healthy: configured && list.every(([c]) => c === 'copy_stale') && snapshots.length > 0, problems: list.map((p) => p[1]), problem_codes: list.map((p) => p[0]), destinations: names, members, redundancy: config.redundancy,
     last_backup: snapshots[0], last_verified: snapshots.length ? iso(now() - 3.4 * HOUR) : undefined, next_backup: configured && !paused && !list.length && snapshots.length ? iso(now() + 41 * 60e3) : undefined, paused, running: running || undefined,
-    stats: snapshots.length ? { snapshots: snapshots.length, packs: 6420, blobs: 210000, stored_bytes: 431e9, trash_bytes: 3.2e9, unique_bytes: 455e9, logical_bytes: 6.1e12 } : undefined, version: '0.1.0' };
+    stats: snapshots.length ? { snapshots: snapshots.length, packs: 6420, blobs: 210000, stored_bytes: 431e9, trash_bytes: 3.2e9, unique_bytes: 455e9, logical_bytes: 6.1e12 } : undefined, version: ['tidy', 'unconfigured'].includes(state) ? '0.2.0' : '0.1.0' };
 }
 function costReport() {
   const size = snapshots.length ? 434 : 1;
