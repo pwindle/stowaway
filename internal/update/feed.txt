@@ -1,0 +1,1 @@
+https://github.com/pwindle/stowaway/releases/latest/download/update.json

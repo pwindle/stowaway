@@ -1,0 +1,8 @@
+/stowaway
+/stowaway.exe
+/dist/
+*.test
+*.out
+/misc_data/
+/cmd/stowaway-setup/payload/*.gz
+*.syso

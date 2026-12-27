@@ -1,0 +1,29 @@
+name: Release
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: go test -timeout 30m ./...
+      - name: Build
+        shell: bash
+        env:
+          STOWAWAY_RELEASE_KEY: ${{ secrets.STOWAWAY_RELEASE_KEY }}
+        run: go run ./tools/release build -version "${GITHUB_REF_NAME#v}"
+      # A draft: nobody gets the update before you have tried it and publish it.
+      - name: Draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --title "Stowaway ${GITHUB_REF_NAME#v}" dist/*

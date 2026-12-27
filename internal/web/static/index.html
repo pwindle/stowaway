@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Stowaway</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/theme.js"></script>
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="spine">
+    <div class="brand">
+      <span class="brand-name">Stowaway</span>
+      <span class="brand-sub">Sealed backup</span>
+    </div>
+    <nav id="nav" aria-label="Main" hidden></nav>
+    <div class="spine-foot">
+      <button id="theme" type="button" class="btn quiet small">Theme</button>
+      <span id="version" class="muted small-text"></span>
+    </div>
+  </header>
+  <main id="main" tabindex="-1"><p class="loading">Opening your manifest…</p></main>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <noscript><p>Stowaway needs JavaScript for this page. The command line does everything without it.</p></noscript>
+</body>
+</html>

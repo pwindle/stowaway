@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "ui-mock", "runtimeExecutable": "node", "runtimeArgs": ["internal/web/dev/mock.mjs"], "port": 7990 }
+  ]
+}
