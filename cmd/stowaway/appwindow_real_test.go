@@ -5,7 +5,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
-	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -43,26 +42,41 @@ func TestRealAppWindow(t *testing.T) {
 			return false
 		}
 	}
-	if loads(45 * time.Second) {
+	if loads(40 * time.Second) {
 		return
 	}
-	if runtime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" || os.Getenv("CI") == "" {
 		t.Fatal("the page did not load")
 	}
-	// On a Mac without a person nobody answers when Chrome asks for the keychain.
-	// See whether that is what it waits for, and do without the keychain then.
-	pid, _ := exec.Command("pgrep", "-o", "-f", "app="+s.URL).Output()
-	stack, _ := exec.Command("sample", strings.TrimSpace(string(pid)), "1").Output()
-	waits := regexp.MustCompile(`(?i)\w*(keychain|SecItem|NSAlert|runModal|Gatekeeper)\w*`).FindAllString(string(stack), 20)
-	t.Logf("the browser waits in %q", waits)
-	if len(waits) == 0 {
-		t.Logf("%.6000s", stack)
+	// macOS asks before it opens a downloaded program for the first time, and
+	// nobody answers on a machine without a person. So see whether that is it.
+	tell := func(name string, args ...string) {
+		out, err := exec.Command(name, args...).CombinedOutput()
+		t.Logf("%s %q: %v\n%.1500s", name, args, err, out)
 	}
-	exec.Command("pkill", "-f", "app="+s.URL).Run()
-	time.Sleep(3 * time.Second)
-	extraBrowserArgs = []string{"--use-mock-keychain"}
-	defer func() { extraBrowserArgs = nil }()
-	if !loads(45 * time.Second) {
-		t.Fatal("the page did not load")
+	const app = "/Applications/Google Chrome.app"
+	stop := func() {
+		exec.Command("pkill", "-f", "app="+s.URL).Run()
+		time.Sleep(2 * time.Second)
+	}
+	tell("xattr", "-p", "com.apple.quarantine", app)
+	tell("sh", "-c", "ps -axww -o pid,stat,etime,args | grep -E 'app=http|CoreServicesUIAgent' | grep -v grep")
+	stop()
+	tell("sudo", "-n", "xattr", "-dr", "com.apple.quarantine", app)
+	if loads(40 * time.Second) {
+		t.Log("only the question of macOS was in the way")
+		return
+	}
+	stop()
+	cmd := exec.Command(app+"/Contents/MacOS/Google Chrome", "--app="+s.URL, "--no-first-run", "--no-default-browser-check", "--use-mock-keychain")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	select {
+	case got := <-bars:
+		t.Fatal("the page loads only without the open command:", got)
+	case <-time.After(40 * time.Second):
+		t.Fatal("the page did not load in any way")
 	}
 }
