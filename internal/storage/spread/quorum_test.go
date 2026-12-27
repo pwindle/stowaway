@@ -66,10 +66,13 @@ func apply(t *testing.T, mems []*storage.Mem, set []outage) (view []*storage.Mem
 	}
 }
 
-func quick(t *testing.T) {
-	old := minRate
-	minRate = 1 << 40
-	t.Cleanup(func() { minRate = old })
+// openSim is open without the extra time for a transfer's size, so that members
+// that never answer are given up quickly.
+func openSim(t *testing.T, mems []*storage.Mem, o Options) *Spread {
+	t.Helper()
+	s := open(t, mems, o)
+	s.minRate = 1 << 40
+	return s
 }
 
 func simOptions(l [2]int) Options {
@@ -79,7 +82,7 @@ func simOptions(l [2]int) Options {
 func newSim(t *testing.T, l [2]int) set {
 	t.Helper()
 	x := newSet(t, l[0], l[1])
-	return set{open(t, x.mems, simOptions(l)), x.mems}
+	return set{openSim(t, x.mems, simOptions(l)), x.mems}
 }
 
 // newCalmSim is for tests where no member hangs: a busy computer must not make
@@ -131,7 +134,6 @@ func check(t *testing.T, what string, s *Spread, want map[string][]byte, readabl
 func always(string) bool { return true }
 
 func TestSimUnavailable(t *testing.T) {
-	quick(t)
 	for _, l := range simLayouts {
 		x := newSim(t, l)
 		want := objects("a")
@@ -144,7 +146,7 @@ func TestSimUnavailable(t *testing.T) {
 		}
 		for _, set := range outages(len(x.mems), l[1], erroring, hanging, emptied) {
 			view, restore := apply(t, x.mems, set)
-			check(t, fmt.Sprint(l, set), open(t, view, x.s.o), want, always)
+			check(t, fmt.Sprint(l, set), openSim(t, view, x.s.o), want, always)
 			// The long-lived instance has cached sizes and healed members.
 			if !slices.ContainsFunc(set, func(o outage) bool { return o.way == emptied }) {
 				check(t, fmt.Sprint(l, set, " warm"), x.s, want, always)
@@ -160,7 +162,7 @@ func TestSimUnavailable(t *testing.T) {
 			view, restore := apply(t, x.mems, set)
 			o := x.s.o
 			o.MemberTimeout = 25 * time.Millisecond // errors are expected here
-			s := open(t, view, o)
+			s := openSim(t, view, o)
 			if got, err := listSizes(s); err == nil {
 				t.Fatalf("%v %v: listed %d objects", l, set, len(got))
 			}
@@ -182,7 +184,6 @@ func TestSimUnavailable(t *testing.T) {
 }
 
 func TestSimWritesDuringOutage(t *testing.T) {
-	quick(t)
 	for _, l := range simLayouts {
 		probe := newSim(t, l)
 		spare := len(probe.mems) - probe.s.o.MinWrite
@@ -242,7 +243,7 @@ func TestSimWritesDuringOutage(t *testing.T) {
 					}
 					return holders >= x.s.layout(key).data
 				}
-				check(t, fmt.Sprint(l, " away ", away, " then ", set), open(t, view, x.s.o), all, readable)
+				check(t, fmt.Sprint(l, " away ", away, " then ", set), openSim(t, view, x.s.o), all, readable)
 				restore()
 			}
 		}
@@ -251,7 +252,6 @@ func TestSimWritesDuringOutage(t *testing.T) {
 
 // With a member that never answers, every operation still ends.
 func TestSimHangingMemberIsBounded(t *testing.T) {
-	quick(t)
 	for _, l := range simLayouts {
 		x := newSim(t, l)
 		put(t, x.s, "config", []byte("settings"))

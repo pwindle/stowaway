@@ -18,8 +18,8 @@ import (
 const configKey = "config"
 
 // minRate is the slowest transfer, in bytes per second, that is still waited
-// for. It is a variable so that tests can change it.
-var minRate int64 = 16 << 10
+// for.
+const minRate = 16 << 10
 
 var (
 	// ErrUnhealed is reported to OnDegraded for a member that needs Heal.
@@ -29,7 +29,7 @@ var (
 
 // bound is how long one request moving n bytes may take.
 func (s *Spread) bound(n int64) time.Duration {
-	return s.o.MemberTimeout + time.Duration(float64(n)/float64(minRate)*float64(time.Second))
+	return s.o.MemberTimeout + time.Duration(float64(n)/float64(s.minRate)*float64(time.Second))
 }
 
 // call runs fn and gives up after limit, even if fn ignores its context. An

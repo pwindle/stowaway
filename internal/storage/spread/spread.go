@@ -147,6 +147,7 @@ type Spread struct {
 	o       Options
 	n       int
 	order   []int
+	minRate int64               // the constant, except in tests
 	rs      reedsolomon.Encoder // nil unless Data > 1 and Parity > 0
 	weights []int64             // trailer weights, nil when Data == 1
 	diffs   map[int64]diff
@@ -202,6 +203,7 @@ func New(backends []storage.Backend, o Options) (storage.Backend, error) {
 		members: append([]storage.Backend(nil), backends...),
 		o:       o,
 		n:       n,
+		minRate: minRate,
 		sizes:   map[string]int64{},
 		hints:   make([]int, n),
 		healed:  make([]bool, n),
