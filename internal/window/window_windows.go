@@ -139,7 +139,7 @@ func show(o Options) error {
 	defer windows.CoUninitialize()
 	log.SetOutput(io.Discard) // the library is talkative
 
-	v := &view{o: o, signed: time.Now(), todo: make(chan func(), 16)}
+	v := &view{o: o, todo: make(chan func(), 16)}
 	current = v
 	defer func() { current = nil }()
 	if err := v.create(); err != nil {
@@ -178,6 +178,7 @@ func show(o Options) error {
 		s.PutIsStatusBarEnabled(false)
 	}
 	v.resize()
+	v.signed = time.Now() // not earlier, as starting can take long
 	b.Navigate(o.URL)
 	v.focus()
 
@@ -464,7 +465,7 @@ func (v *view) hear(text string) {
 			postMessage.Call(v.window, msgClose, 0, 0)
 		}()
 	case "locked", "again":
-		if what == "locked" && time.Since(v.signed) < 10*time.Second {
+		if what == "locked" && time.Since(v.signed) < 30*time.Second {
 			return // it does not help, so the page says what to do
 		}
 		v.signed, v.guard = time.Now(), ""
@@ -475,6 +476,7 @@ func (v *view) hear(text string) {
 				case err != nil:
 					tray.Tell("Stowaway", err.Error())
 				case v.browser != nil:
+					v.signed = time.Now()
 					v.browser.Navigate(link)
 				}
 			})

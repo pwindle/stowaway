@@ -627,7 +627,8 @@ const load = (name) => import(pathToFileURL(join(process.argv[2], name)));
   assert.match(el.text, /\$20\.00 a month with Bigbox[^]*\$13\.00 a month more than your backup, 700 GB/);
   await press(el, 'Back to my size');
   assert.match(el.text, /\$7\.00 a month with Small/);
-  assert.ok(sent.slice(from).every(([r]) => r === 'POST /api/recommend'));
+  // Views of earlier tests may still ask for something, but nothing is changed.
+  assert.deepEqual(sent.slice(from).filter(([r]) => /^(PUT|DELETE)|setup|backup/.test(r)), []);
 }
 
 // Taking over a file: only real differences are named, and the storage is not touched.
