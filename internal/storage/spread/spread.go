@@ -153,6 +153,16 @@ type Spread struct {
 	sizes  map[string]int64 // write-once objects only
 	healed []bool           // members known to hold the config
 	hints  []int            // shard index last seen on each member
+	stamp  int64            // the last write stamp given out
+}
+
+// nextStamp is the time, but always later than the stamp before: clocks tick
+// coarsely (0.5 ms on Windows) and are sometimes set back.
+func (s *Spread) nextStamp() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stamp = max(time.Now().UnixNano(), s.stamp+1)
+	return s.stamp
 }
 
 // diff explains the length difference between two shards of one object.
@@ -498,7 +508,7 @@ func (s *Spread) Put(ctx context.Context, key string, data []byte) error {
 	}
 	var stamp int64
 	if mutable(key) {
-		stamp = time.Now().UnixNano()
+		stamp = s.nextStamp()
 	}
 	l := s.layout(key)
 	shards, err := s.encode(l, data, stamp)

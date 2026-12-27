@@ -82,6 +82,16 @@ func newSim(t *testing.T, l [2]int) set {
 	return set{open(t, x.mems, simOptions(l)), x.mems}
 }
 
+// newCalmSim is for tests where no member hangs: a busy computer must not make
+// one look unreachable.
+func newCalmSim(t *testing.T, l [2]int) set {
+	t.Helper()
+	o := simOptions(l)
+	o.MemberTimeout = time.Minute
+	x := newSet(t, l[0], l[1])
+	return set{open(t, x.mems, o), x.mems}
+}
+
 func objects(tag string) map[string][]byte {
 	out := map[string][]byte{}
 	for i, p := range []string{"data/", "index/", "keys/", "snapshots/", "locks/"} {
@@ -274,7 +284,7 @@ func TestSimHangingMemberIsBounded(t *testing.T) {
 }
 
 func TestSimNewSet(t *testing.T) {
-	x := newSim(t, [2]int{2, 1})
+	x := newCalmSim(t, [2]int{2, 1})
 	if got, err := listSizes(x.s); err != nil || len(got) != 0 {
 		t.Fatal(got, err)
 	}
@@ -291,7 +301,7 @@ func TestSimNewSet(t *testing.T) {
 // anything else could not be restored.
 func TestHealRestoresConfigLast(t *testing.T) {
 	for _, l := range simLayouts {
-		x := newSim(t, l)
+		x := newCalmSim(t, l)
 		put(t, x.s, "config", []byte("settings"))
 		for k, v := range objects("a") {
 			put(t, x.s, k, v)
@@ -339,10 +349,24 @@ func TestHealRestoresConfigLast(t *testing.T) {
 	}
 }
 
+// Of two writes in quick succession the second is the newer one.
+func TestQuickRewrites(t *testing.T) {
+	x := newCalmSim(t, [2]int{2, 1})
+	for i := range 200 {
+		put(t, x.s, "config", []byte("older"))
+		x.mems[i%3].SetHook(down)
+		put(t, x.s, "config", []byte("newer"))
+		x.mems[i%3].SetHook(nil)
+		if got, err := x.s.Get(ctx, "config", 0, -1); err != nil || string(got) != "newer" {
+			t.Fatalf("round %d: %q %v", i, got, err)
+		}
+	}
+}
+
 // The remains of a write that never reached quorum do not keep a replaced
 // member from being healed.
 func TestHealIgnoresFailedWrites(t *testing.T) {
-	x := newSim(t, [2]int{3, 2})
+	x := newCalmSim(t, [2]int{3, 2})
 	put(t, x.s, "config", []byte("settings"))
 	for _, m := range []int{1, 2, 3, 4} {
 		x.mems[m].SetHook(func(op, _ string) error {
