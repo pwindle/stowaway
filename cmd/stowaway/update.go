@@ -17,6 +17,7 @@ import (
 	"stowaway/internal/app"
 	"stowaway/internal/repo"
 	"stowaway/internal/server"
+	"stowaway/internal/tray"
 	"stowaway/internal/update"
 )
 
@@ -36,6 +37,9 @@ type updateState struct {
 	// tried again by itself.
 	Failed string `json:"failed,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// Announce is what the next service tells the user, who started an update
+	// from the icon and has seen the icon go away since.
+	Announce string `json:"announce,omitempty"`
 }
 
 // updater looks for new versions and installs them when nobody is disturbed.
@@ -45,6 +49,11 @@ type updater struct {
 	has       bool // there is a source
 	can       bool // this copy can replace itself
 
+	mode    func() string // app.UpdatesAuto and so on
+	idle    func() bool   // no job is running
+	watched func() bool   // somebody seems to use the page
+	open    func() bool   // the page is open right now
+
 	mu      sync.Mutex
 	st      updateState
 	found   *update.Release // newer than this one
@@ -53,12 +62,16 @@ type updater struct {
 	busy    string
 	wanted  bool // the user asked for it
 	reopen  bool // and is looking at the page
+	tell    bool // or used the icon, and is told how it went
+	asking  bool // the user is being asked whether to install it
 	wake    chan struct{}
 	changed func()
 }
 
 func newUpdater(home string) *updater {
 	u := &updater{home: home, wake: make(chan struct{}, 1), changed: func() {}}
+	no := func() bool { return false }
+	u.mode, u.idle, u.watched, u.open = func() string { return app.UpdatesOff }, no, no, no
 	u.exe, _ = os.Executable()
 	if real, err := filepath.EvalSymlinks(u.exe); err == nil {
 		u.exe = real
@@ -81,13 +94,87 @@ func (u *updater) save() {
 
 // Updates describes the state to the page.
 func (u *updater) Updates() server.UpdateStatus {
+	how, idle, watched := u.mode(), u.idle(), u.watched()
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	s := server.UpdateStatus{Version: repo.Version, Source: u.has, CanInstall: u.can, Checked: u.st.Checked, Busy: u.busy, Failed: u.st.Failed, Error: u.st.Error}
 	if u.found != nil {
 		s.Available, s.Notes, s.Date = u.found.Version, u.found.Notes, u.found.Date
+		s.Waiting = u.waiting(how, idle, watched)
 	}
 	return s
+}
+
+// due reports whether the version found is to be installed as soon as no job is
+// running. The caller holds u.mu.
+func (u *updater) due(how string, watched bool) bool {
+	if u.found == nil || !u.can {
+		return false
+	}
+	return u.wanted || u.auto(how) && !u.asking && time.Now().After(u.after) && (!watched || time.Since(u.since) > waitForPage)
+}
+
+// auto reports whether the version found gets installed without being asked for.
+func (u *updater) auto(how string) bool {
+	return how == app.UpdatesAuto && u.st.Failed != u.found.Version
+}
+
+// waiting is server.UpdateStatus.Waiting. The caller holds u.mu.
+func (u *updater) waiting(how string, idle, watched bool) string {
+	switch {
+	case !u.can || u.busy != "" && u.busy != "waiting" || !u.wanted && !u.auto(how):
+		return ""
+	case u.due(how, watched):
+		if !idle {
+			return "job"
+		}
+		return ""
+	case u.asking || !time.Now().After(u.after):
+		return "later"
+	}
+	return "page"
+}
+
+// ask keeps a version from being installed by itself while the user is asked
+// about it.
+func (u *updater) ask(asking bool) {
+	u.mu.Lock()
+	u.asking = asking
+	u.mu.Unlock()
+}
+
+// putOff leaves the version found for a day, unless the user asks for it.
+func (u *updater) putOff() {
+	u.mu.Lock()
+	u.after = time.Now().Add(checkEvery)
+	u.mu.Unlock()
+}
+
+// installFromIcon is InstallUpdate for the icon, which has no page to show how
+// it goes.
+func (u *updater) installFromIcon() error {
+	u.mu.Lock()
+	u.tell = true
+	u.mu.Unlock()
+	err := u.InstallUpdate(u.open())
+	if err != nil {
+		u.mu.Lock()
+		u.tell = false
+		u.mu.Unlock()
+	}
+	return err
+}
+
+// announcement returns what to tell the user after an update, once.
+func (u *updater) announcement() string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	text := u.st.Announce
+	if text != "" {
+		u.st.Announce = ""
+		u.save()
+	}
+	return text
 }
 
 var errNoSource = errors.New("this copy of Stowaway was made without a place to get updates from")
@@ -142,7 +229,7 @@ func (u *updater) InstallUpdate(reopen bool) error {
 
 // run looks for updates until ctx ends. When one is ready to be put in place, it
 // returns it and the names of its files.
-func (u *updater) run(ctx context.Context, mode func() string, idle, watched func() bool, logf func(string, ...any)) (*update.Release, []string) {
+func (u *updater) run(ctx context.Context, logf func(string, ...any)) (*update.Release, []string) {
 	if !u.has {
 		return nil, nil
 	}
@@ -156,19 +243,18 @@ func (u *updater) run(ctx context.Context, mode func() string, idle, watched fun
 		case <-tick.C:
 		case <-u.wake:
 		}
-		how := mode()
+		how := u.mode()
 		if how != app.UpdatesOff && time.Now().After(next) {
 			next = time.Now().Add(checkEvery + rand.N(time.Hour))
 			if err := u.CheckUpdates(ctx); err != nil && ctx.Err() == nil {
 				next = time.Now().Add(time.Hour + rand.N(time.Hour))
 			}
 		}
+		watched := u.watched()
 		u.mu.Lock()
-		r := u.found
-		do := r != nil && u.can && (u.wanted || how == app.UpdatesAuto && u.st.Failed != r.Version && time.Now().After(u.after) &&
-			(!watched() || time.Since(u.since) > waitForPage))
+		r, do := u.found, u.due(how, watched)
 		u.mu.Unlock()
-		if !do || !idle() {
+		if !do || !u.idle() {
 			continue
 		}
 		u.set("downloading")
@@ -182,6 +268,12 @@ func (u *updater) run(ctx context.Context, mode func() string, idle, watched fun
 			return nil, nil
 		}
 		logf("the update to %s failed: %v", r.Version, err)
+		u.mu.Lock()
+		if u.tell {
+			go tray.Tell("Stowaway", fmt.Sprintf("Version %s could not be installed, and nothing was changed: %v", r.Version, err))
+		}
+		u.tell = false
+		u.mu.Unlock()
 		if errors.Is(err, errNotStarting) {
 			u.fail(r.Version, err)
 			continue
@@ -242,6 +334,13 @@ func runsAs(ctx context.Context, path, version string) error {
 // answering, the old one comes back.
 func (c *cli) putInPlace(u *updater, names []string, version, addr string, restart bool) error {
 	ctx := context.WithoutCancel(c.ctx) // half an update is worse than a late one
+	u.mu.Lock()
+	tell := u.tell
+	if tell {
+		u.st.Announce = fmt.Sprintf("Stowaway is now version %s.", version)
+		u.save()
+	}
+	u.mu.Unlock()
 	err := update.Swap(u.dir(), names)
 	if err == nil {
 		var svc *service
@@ -256,7 +355,7 @@ func (c *cli) putInPlace(u *updater, names []string, version, addr string, resta
 		if err == nil {
 			u.mu.Lock()
 			reopen := u.reopen
-			u.st.Failed, u.st.Error = "", ""
+			u.st.Failed, u.st.Error, u.st.Announce = "", "", "" // the new service has read it
 			u.save()
 			u.mu.Unlock()
 			if reopen {
@@ -269,6 +368,11 @@ func (c *cli) putInPlace(u *updater, names []string, version, addr string, resta
 		err = errors.Join(err, update.Undo(u.dir(), names))
 	}
 	err = fmt.Errorf("version %s was not installed, and the previous one is back: %w", version, err)
+	if tell {
+		u.mu.Lock()
+		u.st.Announce = fmt.Sprintf("Version %s did not work on this computer, so the previous one was put back. Your backups are not affected.", version)
+		u.mu.Unlock()
+	}
 	u.fail(version, err)
 	if restart {
 		if _, _, serr := startService(ctx, u.exe, u.home, addr, startTimeout); serr != nil {

@@ -45,6 +45,10 @@ var (
 	createIconFromResource = user32.NewProc("CreateIconFromResourceEx")
 	destroyIcon            = user32.NewProc("DestroyIcon")
 	messageBox             = user32.NewProc("MessageBoxW")
+	setWindowsHookEx       = user32.NewProc("SetWindowsHookExW")
+	unhookWindowsHookEx    = user32.NewProc("UnhookWindowsHookEx")
+	callNextHookEx         = user32.NewProc("CallNextHookEx")
+	setDlgItemText         = user32.NewProc("SetDlgItemTextW")
 	shellNotifyIcon        = shell32.NewProc("Shell_NotifyIconW")
 	getModuleHandle        = kernel32.NewProc("GetModuleHandleW")
 )
@@ -338,11 +342,45 @@ func box(title, text string, flags uintptr) uintptr {
 	return r
 }
 
-// Ask shows a question with the answers OK and Cancel.
-func Ask(title, text string) bool {
+// Ask shows a question with two answers and reports whether it was yes. Closing
+// it means no.
+func Ask(title, text, yes, no string) bool {
 	const okCancel, question = 0x1, 0x20
-	return box(title, text, okCancel|question) == 1
+	// Windows has fixed words for the buttons, so they are changed right before
+	// the message shows. The hook is for this thread only.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	thread := windows.GetCurrentThreadId()
+	labels.Store(thread, [2]string{yes, no})
+	defer labels.Delete(thread)
+	const whCBT = 5
+	if hook, _, _ := setWindowsHookEx.Call(whCBT, labelHook(), 0, uintptr(thread)); hook != 0 {
+		defer unhookWindowsHookEx.Call(hook)
+	}
+	return box(title, text, okCancel|question) == idOK
 }
+
+const idOK, idCancel = 1, 2
+
+// labels are the words for the buttons, by thread.
+var labels sync.Map
+
+// labelHook is made once, as Go never frees a callback.
+var labelHook = sync.OnceValue(func() uintptr {
+	return windows.NewCallback(func(code int32, w, l uintptr) uintptr {
+		const activate = 5
+		if code == activate {
+			// Only the message has both buttons. Setting the same words twice does no harm.
+			if v, ok := labels.Load(windows.GetCurrentThreadId()); ok {
+				for i, id := range []uintptr{idOK, idCancel} {
+					setDlgItemText.Call(w, id, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(v.([2]string)[i]))))
+				}
+			}
+		}
+		r, _, _ := callNextHookEx.Call(0, uintptr(code), w, l)
+		return r
+	})
+})
 
 // Tell shows a message.
 func Tell(title, text string) { box(title, text, 0x40) }

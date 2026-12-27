@@ -8,6 +8,7 @@ import (
 
 	"stowaway/internal/app"
 	"stowaway/internal/repo"
+	"stowaway/internal/server"
 	"stowaway/internal/tray"
 )
 
@@ -15,6 +16,9 @@ import (
 func showTray(ctx context.Context, a *app.App, u *updater, login func() string, quit func(), logf func(string, ...any)) {
 	if os.Getenv("STOWAWAY_TRAY") == "off" {
 		return
+	}
+	if text := u.announcement(); text != "" {
+		go tray.Tell("Stowaway", text)
 	}
 	states := make(chan tray.State)
 	events, unsubscribe := a.Subscribe()
@@ -82,18 +86,37 @@ func showTray(ctx context.Context, a *app.App, u *updater, login func() string, 
 			items = append(items, tray.Item{})
 			switch {
 			case s.Busy != "":
-				items = append(items, tray.Item{Text: "Updating to version " + s.Available + "…"})
+				items = append(items, tray.Item{Text: updatingLine(s)})
 			case s.Available != "" && s.CanInstall:
-				items = append(items, tray.Item{Text: "Update to version " + s.Available, Do: do("Updating", func() error { return u.InstallUpdate(false) })})
+				items = append(items, tray.Item{Text: "Update to version " + s.Available, Do: do("Updating", func() error {
+					if err := u.installFromIcon(); err != nil {
+						return err
+					}
+					if u.Updates().Waiting == "job" {
+						tray.Tell("Stowaway", "A job is running. The update starts as soon as it is done.")
+					}
+					return nil
+				})})
+				if text := waitingLine(s); text != "" {
+					items = append(items, tray.Item{Text: text})
+				}
 			default:
 				items = append(items, tray.Item{Text: "Check for updates", Do: do("Looking for updates", func() error {
+					u.ask(true)
+					defer u.ask(false)
 					if err := u.CheckUpdates(ctx); err != nil {
 						return err
 					}
-					if s := u.Updates(); s.Available == "" {
+					s := u.Updates()
+					switch {
+					case s.Available == "":
 						tray.Tell("Stowaway", "You have the newest version, "+repo.Version+".")
-					} else {
-						tray.Tell("Stowaway", "Version "+s.Available+" is available.")
+					case !s.CanInstall:
+						tray.Tell("Stowaway", "Version "+s.Available+" is available. This copy was not put here by the installer, so it cannot replace itself. Download the new version from where you got this one.")
+					case tray.Ask("Update Stowaway?", updateQuestion(s, u.mode() == app.UpdatesAuto && s.Failed != s.Available, !u.idle(), u.open()), "Update now", "Not now"):
+						return u.installFromIcon()
+					default:
+						u.putOff()
 					}
 					return nil
 				})})
@@ -104,7 +127,7 @@ func showTray(ctx context.Context, a *app.App, u *updater, login func() string, 
 			if st, err := a.Status(ctx); err == nil && st.Running != nil {
 				text = "A job is running. It will be stopped, and what is done so far is kept.\n\n" + text
 			}
-			if tray.Ask("Quit Stowaway?", text) {
+			if tray.Ask("Quit Stowaway?", text, "Quit", "Cancel") {
 				quit()
 			}
 		}})
@@ -112,6 +135,50 @@ func showTray(ctx context.Context, a *app.App, u *updater, login func() string, 
 	if err := tray.Run(ctx, tray.Options{States: states, Menu: menu}); err != nil {
 		logf("no icon in the taskbar: %v", err)
 	}
+}
+
+// updateQuestion says what happens with either answer.
+func updateQuestion(s server.UpdateStatus, auto, job, open bool) string {
+	text := "Version " + s.Available + " is available. You have version " + s.Version + "."
+	if s.Failed == s.Available {
+		text += " It did not work on this computer before, and the previous version was put back."
+	}
+	if s.Notes != "" {
+		text += "\n\n" + s.Notes
+	}
+	switch {
+	case job:
+		text += "\n\nUpdate now: a job is running, so the update starts as soon as it is done."
+	case open:
+		text += "\n\nUpdate now: Stowaway closes for a moment and then opens its page again."
+	default:
+		text += "\n\nUpdate now: Stowaway closes for a moment and then tells you that it is done."
+	}
+	if auto {
+		return text + "\n\nNot now: it installs by itself in about a day, while no job is running."
+	}
+	return text + "\n\nNot now: you can update later from this icon."
+}
+
+// updatingLine is the line of the menu for an update that was asked for.
+func updatingLine(s server.UpdateStatus) string {
+	if s.Waiting == "job" {
+		return "Version " + s.Available + " installs when the job is done"
+	}
+	return "Updating to version " + s.Available + "…"
+}
+
+// waitingLine says why a version that installs by itself has not done so yet.
+func waitingLine(s server.UpdateStatus) string {
+	switch s.Waiting {
+	case "page":
+		return "It installs by itself after you close the Stowaway page"
+	case "job":
+		return "It installs by itself when the job is done"
+	case "later":
+		return "It installs by itself later"
+	}
+	return ""
 }
 
 func trayState(st *app.Status) tray.State {

@@ -191,6 +191,9 @@ func (c *cli) serveOnce(home, addr string, icon bool) (u *updater, r *update.Rel
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	u.mode = func() string { return a.Config().Updates }
+	u.idle = func() bool { st, err := a.Status(ctx); return err == nil && st.Running == nil }
+	u.watched, u.open = srv.Watched, srv.Open
 	events, unsubscribe := a.Subscribe()
 	defer unsubscribe()
 	go logProblems(events, logf)
@@ -204,9 +207,8 @@ func (c *cli) serveOnce(home, addr string, icon bool) (u *updater, r *update.Rel
 	defer func() { cancel(); <-scheduler }()
 	updates := make(chan struct{})
 	go func() {
-		idle := func() bool { st, err := a.Status(ctx); return err == nil && st.Running == nil }
 		defer close(updates)
-		r, names = u.run(ctx, func() string { return a.Config().Updates }, idle, srv.Watched, logf)
+		r, names = u.run(ctx, logf)
 		if r != nil {
 			cancel()
 		}

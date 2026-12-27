@@ -87,7 +87,7 @@ For `host_key` there is also `"fingerprint": "SHA256:..."` and `"host"`, so that
 | POST /api/downloads | `{"path": "/api/snapshots/{id}/file?path=.."}` (or `/zip?..`) | `{"url": ".."}`, the same with a ticket |
 | POST /api/pause | `{"paused": true}` | `{"ok": true}` |
 | GET /api/autostart, PUT /api/autostart | `{"enabled": true}` | `{"enabled": true}` |
-| GET /api/update | | server.UpdateStatus: `version`, `available` (a newer one), `can_install`, `busy` (`waiting`, `downloading`, `installing`), `failed` (a version that was taken back). `source` is false if this copy was built without a place to get updates from |
+| GET /api/update | | server.UpdateStatus: `version`, `available` (a newer one), `can_install`, `busy` (`waiting`, `downloading`, `installing`), `waiting` (why it has not installed itself yet: the `page` is open, a `job` is running, or it is put off until `later`), `failed` (a version that was taken back). `source` is false if this copy was built without a place to get updates from |
 | POST /api/update/check | | server.UpdateStatus after looking now |
 | POST /api/update/install | | server.UpdateStatus; the service ends and starts again as the new version, and opens a new page |
 | POST /api/quit | API token only, not the session | `{"ok": true}`; ends the service. Running jobs are cancelled |

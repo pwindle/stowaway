@@ -70,9 +70,12 @@ type UpdateStatus struct {
 	Available  string    `json:"available,omitempty"` // a newer version
 	Notes      string    `json:"notes,omitempty"`
 	Date       time.Time `json:"date,omitzero"`
-	Busy       string    `json:"busy,omitempty"`   // "waiting" for a job to end, "downloading", "installing"
-	Failed     string    `json:"failed,omitempty"` // a version that did not work here
-	Error      string    `json:"error,omitempty"`
+	Busy       string    `json:"busy,omitempty"` // "waiting" for a job to end, "downloading", "installing"
+	// Waiting is why Available is not installed yet, if that happens by itself:
+	// "page" is open, a "job" is running, or it is put off until "later".
+	Waiting string `json:"waiting,omitempty"`
+	Failed  string `json:"failed,omitempty"` // a version that did not work here
+	Error   string `json:"error,omitempty"`
 }
 
 // Info is the content of <home>/server.json, by which the CLI finds a running
@@ -201,9 +204,13 @@ func (s *Server) loginURL(ttl time.Duration) string {
 	return s.URL() + "/?token=" + s.auth.newLoginToken(ttl)
 }
 
-// Watched reports whether somebody seems to be using the page.
+// Open reports whether a browser has the page open right now.
+func (s *Server) Open() bool { return s.streams.Load() > 0 }
+
+// Watched reports whether somebody seems to be using the page. It outlasts the
+// connection of the page a little, as that breaks when a computer sleeps.
 func (s *Server) Watched() bool {
-	return s.streams.Load() > 0 || s.auth.usedWithin(10*time.Minute)
+	return s.Open() || s.auth.usedWithin(2*time.Minute)
 }
 
 // linkTTL is how long a login link lasts. On Linux other users can read the

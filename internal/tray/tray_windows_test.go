@@ -94,3 +94,49 @@ func TestRun(t *testing.T) {
 	}
 
 }
+
+// It shows a real question for a moment and presses its buttons.
+func TestAsk(t *testing.T) {
+	if os.Getenv("STOWAWAY_TRAY") == "off" {
+		t.Skip("not wanted here")
+	}
+	find, owner := user32.NewProc("FindWindowW"), user32.NewProc("GetWindowThreadProcessId")
+	getText := user32.NewProc("GetDlgItemTextW")
+	const title = "Stowaway test question"
+	for _, press := range []uintptr{idOK, idCancel} {
+		answer := make(chan bool, 1)
+		go func() { answer <- Ask(title, "Text", "Update now", "Not now") }()
+		label := func(window, id uintptr) string {
+			var b [64]uint16
+			getText.Call(window, id, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)))
+			return windows.UTF16ToString(b[:])
+		}
+		var window uintptr
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			w, _, _ := find.Call(0, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(title))))
+			var pid uint32
+			owner.Call(w, uintptr(unsafe.Pointer(&pid)))
+			if w != 0 && pid == windows.GetCurrentProcessId() {
+				if window = w; label(w, idOK) == "Update now" {
+					break
+				}
+			}
+		}
+		if window == 0 {
+			t.Fatal("no question")
+		}
+		if yes, no := label(window, idOK), label(window, idCancel); yes != "Update now" || no != "Not now" {
+			t.Errorf("buttons %q and %q", yes, no)
+		}
+		const command = 0x0111
+		postMessage.Call(window, command, press, 0)
+		select {
+		case got := <-answer:
+			if got != (press == idOK) {
+				t.Errorf("button %d gives %v", press, got)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("no answer")
+		}
+	}
+}

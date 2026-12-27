@@ -5,6 +5,12 @@ import * as fmt from './format.js';
 import { action, radios, notice, loading } from './ui.js';
 
 const BUSY = { waiting: 'The update starts as soon as nothing else is running.', downloading: 'Downloading the update…', installing: 'Installing. Stowaway opens again by itself in a moment.' };
+// Why a version that installs by itself has not done so yet.
+const WAITING = {
+  page: 'It installs by itself a few minutes after you close this page. To have it now, choose Update now.',
+  job: 'It installs by itself when the running job is done.',
+  later: 'It installs by itself later. To have it now, choose Update now.',
+};
 
 export function updatesView(cfg, save) {
   const state = h('div', { 'aria-live': 'polite' }, loading('Looking…'));
@@ -25,6 +31,7 @@ export function updatesView(cfg, save) {
             u.failed === u.available ? notice('bad', `Version ${u.available} did not work on this computer, so the previous one was put back. Your backups are not affected.`)
               : notice('info', `Version ${u.available} is available.`),
             u.notes && h('p', u.notes),
+            WAITING[u.waiting] && h('p', { class: 'help' }, WAITING[u.waiting]),
             u.can_install ? h('div', { class: 'actions' }, action(u.failed === u.available ? 'Try again' : 'Update now', async () => draw(await post('/api/update/install', {}))), check)
               : [h('p', 'This copy was not put here by the installer, so it cannot replace itself. Download the new version from where you got this one.'), h('div', { class: 'actions' }, check)],
           ] : h('div', { class: 'actions' }, check),

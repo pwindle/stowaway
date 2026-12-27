@@ -395,7 +395,7 @@ function api(method, path, query, body) {
   if (route === 'POST /api/move') return need(start('move', 'user'));
   if (route === 'POST /api/pause') { paused = body.paused; emit('status', status()); return { ok: true }; }
   if (route === 'GET /api/update') return update;
-  if (route === 'POST /api/update/check') { update.checked = iso(now()); update.available = '0.2.0'; update.notes = 'Resumes interrupted backups without uploading anything twice.'; return update; }
+  if (route === 'POST /api/update/check') { update.checked = iso(now()); update.available = '0.2.0'; update.waiting = 'page'; update.notes = 'Resumes interrupted backups without uploading anything twice.'; return update; }
   if (route === 'POST /api/update/install') { update.busy = 'downloading'; setTimeout(() => { Object.assign(update, { busy: '', failed: '0.2.0', error: 'version 0.2.0 was not installed, and the previous one is back' }); }, 4000); return update; }
   if (route === 'GET /api/autostart') return { enabled: autostart };
   if (route === 'PUT /api/autostart') return { enabled: (autostart = body.enabled) };
