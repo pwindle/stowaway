@@ -58,7 +58,7 @@ func setup(dir string, silent bool) error {
 	if err != nil {
 		return err
 	}
-	if !silent && !tray.Ask("Install Stowaway "+repo.Version+"?", "It is installed for you only and needs no administrator.\n\nFolder: "+p.Dir+"\n\nNothing is backed up until you have chosen what and where.") {
+	if !silent && !tray.Ask("Install Stowaway "+repo.Version+"?", "It is installed for you only and needs no administrator.\n\nFolder: "+p.Dir+"\n\nNothing is backed up until you have chosen what and where.", "Install", "Cancel") {
 		return nil
 	}
 	running, err := install.Install(p, files)

@@ -62,7 +62,7 @@ func run(dir string, args []string) error {
 // uninstall goes on in a copy of this program, because Windows does not delete a
 // program while it runs.
 func uninstall(exe string, silent bool) error {
-	if !silent && !tray.Ask("Uninstall Stowaway?", "Backups of this computer stop.\n\nWhat is backed up stays where it is, and so do your settings and keys on this computer, in case you come back.") {
+	if !silent && !tray.Ask("Uninstall Stowaway?", "Backups of this computer stop.\n\nWhat is backed up stays where it is, and so do your settings and keys on this computer, in case you come back.", "Uninstall", "Cancel") {
 		return nil
 	}
 	b, err := os.ReadFile(exe)
