@@ -118,7 +118,7 @@ func (s *Spread) listAll(ctx context.Context, prefix string, enough int) listing
 			for _, i := range r.infos {
 				l.union[i.Key] = append(l.union[i.Key], entry{r.m, i.Size, i.ModTime})
 			}
-			if ok == enough && grace == nil {
+			if enough > 0 && ok == enough && grace == nil {
 				grace = time.After(max(s.o.HedgeDelay, time.Since(begin)))
 			}
 		case <-grace:

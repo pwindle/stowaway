@@ -421,3 +421,41 @@ func TestHealIgnoresFailedWrites(t *testing.T) {
 		t.Fatal("member not healed:", err)
 	}
 }
+
+// A replaced member is empty and so the first to answer. The others, which have
+// everything to list, must still get their time.
+func TestHealWaitsForFullMembers(t *testing.T) {
+	for _, l := range simLayouts {
+		x := newCalmSim(t, l)
+		put(t, x.s, "config", []byte("settings"))
+		for k, v := range objects("a") {
+			put(t, x.s, k, v)
+		}
+		x.mems[0] = storage.NewMem()
+		for _, m := range x.mems[1:] {
+			m.SetHook(func(op, _ string) error {
+				if op == "list" {
+					time.Sleep(50 * x.s.o.HedgeDelay)
+				}
+				return nil
+			})
+		}
+		s := open(t, x.mems, x.s.o)
+		health, err := s.Health(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for m, h := range health {
+			if !h.Reachable {
+				t.Errorf("%v: Health: member %d: %v", l, m, h.Err)
+			}
+		}
+		rep, err := s.Heal(ctx, HealOptions{})
+		if err != nil || len(rep.Unreachable) > 0 || len(rep.Failed) > 0 {
+			t.Errorf("%v: Heal: %+v %v", l, rep, err)
+		}
+		if _, err := x.mems[0].Stat(ctx, "config"); err != nil {
+			t.Errorf("%v: not marked as healed: %v", l, err)
+		}
+	}
+}
