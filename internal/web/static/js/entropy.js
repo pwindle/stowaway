@@ -6,27 +6,35 @@ import { action, toast } from './ui.js';
 
 export const ENOUGH = 256; // bits, as many as the encryption key has
 
-// How much chance there is in one event is judged with care, much as Linux does
-// it: only what the last three movements did not already foretell counts, and
-// never more than two bits. A hand that moves steadily earns next to nothing.
+const EVERY = 100; // milliseconds
+
+// How much chance there is, judged with care. A mouse reports up to a thousand
+// places a second, but they follow from each other: a hand makes only about ten
+// bits of new choices a second. So at most one bit counts for each tenth of a
+// second, and only if the last movements did not already foretell this one.
 export function estimator() {
-  let last = [], keys = 0, before = 0, rhythm = 0;
-  const bits = (n) => Math.min(2, Math.floor(Math.log2(Math.abs(n) + 1)));
+  let last = [], at = -Infinity, credited = -Infinity, keys = 0, before = 0, rhythm = 0;
+  const credit = (now, surprise, enough) => {
+    if (surprise < enough || now - credited < EVERY) return 0;
+    credited = now;
+    return 1;
+  };
   return {
-    move(x, y) {
-      const p = [x, y];
+    move(x, y, now) {
+      if (now - at < EVERY) return 0;
+      at = now;
       const d = (a, b) => a.map((v, i) => v - b[i]);
       const size = (v) => Math.abs(v[0]) + Math.abs(v[1]);
-      last = [p, ...last].slice(0, 4);
+      last = [[x, y], ...last].slice(0, 4);
       if (last.length < 4) return 0;
       const [a, b, c] = [d(last[0], last[1]), d(last[1], last[2]), d(last[2], last[3])];
       const ab = d(a, b), bc = d(b, c);
-      return bits(Math.min(size(a), size(ab), size(d(ab, bc))));
+      return credit(now, Math.min(size(a), size(ab), size(d(ab, bc))), 8); // pixels
     },
     key(now) { // the rhythm in milliseconds; which key it was counts for nothing
       const gap = now - before, change = gap - rhythm;
       before = now; rhythm = gap;
-      return ++keys < 3 ? 0 : bits(Math.trunc(Math.min(Math.abs(gap), Math.abs(change)) / 4));
+      return ++keys < 3 ? 0 : credit(now, Math.min(Math.abs(gap), Math.abs(change)), 8);
     },
   };
 }
@@ -50,7 +58,8 @@ export function collector(digest = (b) => crypto.subtle.digest('SHA-256', b)) {
       last = what;
       const now = performance.now();
       waiting.push(`${what}@${now}`);
-      bits += at ? judge.move(...at) : judge.key(now);
+      // The hash that keeps it all cannot hold more than this.
+      bits = Math.min(ENOUGH, bits + (at ? judge.move(...at, now) : judge.key(now)));
       if (++events % 50 === 0) flush();
       return true;
     },
@@ -72,7 +81,7 @@ export function randomPad({ done = false, onDone }) {
     bar.setAttribute('aria-valuenow', pct);
     use.disabled = pct < 100;
     if (pct < 100) { if (!going) { going = true; say.textContent = 'Keep going…'; } }
-    else if (!full) { full = true; say.textContent = `That is plenty: as much as the encryption key can hold. Go on if you like, or press the button.`; }
+    else if (!full) { full = true; say.textContent = `That is enough: as much as the encryption key can hold. Press the button.`; }
   };
   const area = h('div', {
     class: 'random-pad', tabindex: '0', role: 'group', 'aria-label': 'Move the mouse here, or click here and press random keys',
@@ -100,7 +109,7 @@ export function randomPad({ done = false, onDone }) {
     el: h('details', h('summary', 'Add your own randomness (optional)'),
       h('p', { class: 'help' }, 'Your computer already makes keys that nobody can guess. If you would rather not rely on that alone, add some chance of your own. It is mixed into the encryption key, the recovery key, and the suggested passphrase, and it can only make them stronger. Do not type a real password here.'),
       area, bar, count,
-      h('p', { class: 'help' }, 'Bits of entropy measure how hard something is to guess: each one doubles the work. This is a careful estimate that leaves out steady, predictable movement, so the real figure is likely higher.'),
+      h('p', { class: 'help' }, 'Bits of entropy measure how hard something is to guess: each one doubles the work. Nobody can measure this exactly for a hand, so this is a careful estimate: at most ten bits a second, and nothing for steady, predictable movement. It takes up to a minute.'),
       say, h('div', { class: 'actions' }, use)),
   };
 }

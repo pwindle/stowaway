@@ -512,13 +512,22 @@ const load = (name) => import(pathToFileURL(join(process.argv[2], name)));
   assert.match(root.text, /made-with-0/);
   const pad = find(root, (n) => n.attrs.class === 'random-pad')[0];
   const mix = find(root, (n) => n.tag === 'button' && n.text === 'Mix it in and make new keys')[0];
+  const clock = performance.now;
+  let ms = 1e6;
+  performance.now = () => ms;
   const event = (type, more) => pad.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), more));
   for (let i = 0; i < 400; i++) event('pointermove', { clientX: 5, clientY: 5 }); // not moving
-  for (let i = 0; i < 400; i++) event('pointermove', { clientX: i, clientY: 5 }); // steady, so easy to foretell
-  assert.match(root.text, /[0-5] of 256 bits/);
+  for (let i = 0; i < 400; i++) { ms += 100; event('pointermove', { clientX: i, clientY: 5 }); } // steady, so easy to foretell
+  assert.match(root.text, /[^0-9][0-5] of 256 bits/);
   assert.ok(!mix.text.includes('undefined') && mix.disabled !== false);
-  for (let i = 0; i < 300; i++) event('pointermove', { clientX: (i * 7919) % 613, clientY: (i * 104729) % 397 });
-  assert.match(root.text, /(2[5-9]\d|[3-9]\d\d) of 256 bits/);
+  // A fast mouse earns no more than a slow one: at most ten bits a second.
+  const wild = (seconds) => { for (let i = 0; i < seconds * 1000; i++) { ms++; event('pointermove', { clientX: Math.floor(Math.abs(Math.sin(i + 1) * 1e5) % 613), clientY: Math.floor(Math.abs(Math.cos(i * 3) * 1e5) % 397) }); } };
+  wild(5);
+  assert.match(root.text, /[^0-9][345]\d of 256 bits/);
+  assert.notEqual(mix.disabled, false);
+  wild(30);
+  performance.now = clock;
+  assert.match(root.text, /[^0-9]256 of 256 bits/); // and never more than the key holds
   assert.equal(mix.disabled, false);
   mix.click();
   for (let i = 0; i < 250 && !/made-with-64/.test(root.text); i++) await settle(); // hashing takes a moment
@@ -627,6 +636,15 @@ const load = (name) => import(pathToFileURL(join(process.argv[2], name)));
   assert.match(el.text, /\$20\.00 a month with Bigbox[^]*\$13\.00 a month more than your backup, 700 GB/);
   await press(el, 'Back to my size');
   assert.match(el.text, /\$7\.00 a month with Small/);
+  // The price follows while the slider still moves, and ends at the last place.
+  const seen = new Set();
+  for (let v = 300; v <= 900; v += 20) {
+    slider.value = v;
+    slider.dispatchEvent(new Event('input'));
+    await settle();
+    seen.add(/cost (\S+) a month/.exec(el.text)[1]);
+  }
+  assert.ok(seen.size > 20, `${seen.size}`);
   // Views of earlier tests may still ask for something, but nothing is changed.
   assert.deepEqual(sent.slice(from).filter(([r]) => /^(PUT|DELETE)|setup|backup/.test(r)), []);
 }

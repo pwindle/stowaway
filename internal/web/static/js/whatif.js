@@ -25,14 +25,17 @@ export function whatIf({ ownGB, filter = {}, signal }) {
     }
     return cache.get(gb);
   };
-  let size = start, timer, round = 0, loaded = false;
+  let size = start, timer, asking = false, loaded = false;
   const figure = h('output', { class: 'big-figure' });
   const answer = h('div', { class: 'whatif-answer', 'aria-live': 'polite' });
   const table = h('div');
   const slider = h('input', { type: 'range', min: 0, max: 1000, value: toSlider(start), 'aria-label': 'Amount to try out', oninput: (e) => {
     size = fromSlider(Number(e.target.value));
     label();
-    clearTimeout(timer); timer = setTimeout(update, 200);
+    // Screen readers hear the price when the slider rests, not at every step.
+    answer.setAttribute('aria-busy', 'true');
+    clearTimeout(timer); timer = setTimeout(() => answer.setAttribute('aria-busy', 'false'), 400);
+    update();
   } });
   // Where the own size is, left of the middle of the thumb by the thumb's half.
   const mark = h('span', { class: 'whatif-mark' }, `your backup: ${fmt.gb(start)}`);
@@ -45,19 +48,25 @@ export function whatIf({ ownGB, filter = {}, signal }) {
     slider.setAttribute('aria-valuetext', fmt.gb(size));
     back.disabled = size === start;
   }
+  // One question at a time, each about where the slider is by then, so that the
+  // price keeps up with the hand and no answer comes late.
   async function update() {
-    const own = ++round;
+    if (asking) return;
+    asking = true;
+    let shown;
+    do { shown = size; await show(shown); } while (shown !== size && !signal?.aborted);
+    asking = false;
+  }
+  async function show(gb) {
     try {
-      const r = await ask(size), best = r.best?.[0];
-      if (own !== round) return;
+      const r = await ask(gb), best = r.best?.[0];
       const now = ownGB ? await ask(ownGB).catch(() => null) : null;
-      if (own !== round) return;
-      const diff = now && size !== ownGB && best ? r.monthly_usd - now.monthly_usd : 0;
+      const diff = now && gb !== ownGB && best ? r.monthly_usd - now.monthly_usd : 0;
       replace(answer, best
         ? [h('p', 'it would cost ', h('strong', `${fmt.money(r.monthly_usd)} a month`), ' with ', h('strong', planName(best)), ', the cheapest at that size.'),
           Math.abs(diff) >= 0.005 && h('p', { class: 'muted' }, `That is ${fmt.money(Math.abs(diff))} a month ${diff > 0 ? 'more' : 'less'} than ${mine}.`)]
         : h('p', 'No provider fits this size.'));
-    } catch (e) { if (own === round && e.name !== 'AbortError') replace(answer, failure(e, update)); }
+    } catch (e) { if (gb === size && e.name !== 'AbortError') replace(answer, failure(e, update)); }
   }
   async function drawTable() {
     replace(table, loading('Comparing providers…'));
