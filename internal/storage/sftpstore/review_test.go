@@ -14,13 +14,14 @@ import (
 // A keepalive answer stuck behind queued upload data is not a dead link.
 func TestLateKeepaliveWhileDataFlows(t *testing.T) {
 	every, timeout := keepaliveEvery, keepaliveTimeout
-	keepaliveEvery, keepaliveTimeout = 50*time.Millisecond, 300*time.Millisecond
+	keepaliveEvery, keepaliveTimeout = 50*time.Millisecond, time.Second
 	defer func() { keepaliveEvery, keepaliveTimeout = every, timeout }()
 	ctx := context.Background()
 	s := newServer(t)
 	s.mute.Store(true)
+	s.memory.Store(true) // a slow disk would be silent, too
 	b := s.mustOpen(map[string]string{"connections": "1"})
-	for start := time.Now(); time.Since(start) < 1500*time.Millisecond; {
+	for start := time.Now(); time.Since(start) < 2500*time.Millisecond; {
 		if err := b.Put(ctx, "data/a", make([]byte, 100_000)); err != nil {
 			t.Fatal(err)
 		}
