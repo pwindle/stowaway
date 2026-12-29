@@ -71,7 +71,8 @@ account, is enough to restore everything on another machine.
   backup from then on. It cannot help if the master key was extracted before. In that case change the
   storage credentials too.
 - **Passphrases** are stretched with Argon2id using 256 MiB. A provider can try to guess
-  offline, so length matters. The suggested passphrases have about 100 bits of entropy.
+  offline, so length matters. The suggested passphrases are eight random
+  words of the [EFF word list](https://www.eff.org/dice), about 103 bits of entropy.
 - **The local web page** is only reachable from this computer and needs a one-time link that the
   program opens itself. `docs/HTTP_API.md` lists its defences. While the browser starts, the link is on its
   command line, which other users of a Linux computer can see. It expires after 30 seconds there.

@@ -424,7 +424,7 @@ export function setupView(root, app, { replaceExisting = false, existing = false
       header('Choose the passphrase', 'It seals the backup. You need it to restore on a new computer. The encryption key itself is made for you; the passphrase locks it.'),
       notice('warn', h('p', h('strong', 'Nobody can reset it.'), ' Not us, not your storage provider. If you lose both the passphrase and the recovery key you get next, the backup cannot be opened by anyone.')),
       suggestion && h('div', { class: 'suggestion' },
-        h('p', { class: 'help' }, 'Made for you, easy to type and hard to guess:'),
+        h('p', { class: 'help' }, 'Made for you, of ordinary words picked at random:'),
         shown,
         h('div', { class: 'actions' }, button('Use this one', () => { first = second = a.value = b.value = suggestion; a.type = b.type = 'text'; judge(); }, 'small'), action('Make another', renew, 'quiet small')),
         pad.el),

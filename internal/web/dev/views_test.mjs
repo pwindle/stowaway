@@ -429,7 +429,7 @@ const load = (name) => import(pathToFileURL(join(process.argv[2], name)));
 // Setup sends the history choice, and a copy at home that fails does not undo it.
 {
   const { setupView } = await load('views/setup.js');
-  globalThis.window = { scrollTo() {} };
+  globalThis.window = { scrollTo() {}, addEventListener() {} };
   answers['GET /api/suggest'] = { sources: ['/a'], default_history: 'long', passphrase: 'first-one', backup_apps: [{ id: 'other', name: 'Otherly', logs: true }], exclude_groups: [],
     history: [{ id: 'none', name: 'Newest', extra_percent: 0 }, { id: 'long', name: 'Long', extra_percent: 50 }] };
   answers['POST /api/usage'] = { bytes: 400e9, files: 10, errors: 0, groups: [], folders: [] };
@@ -618,10 +618,21 @@ const load = (name) => import(pathToFileURL(join(process.argv[2], name)));
 
 // The calculator never says that it sets something, and compares with the own size.
 {
-  const { whatIf, fromSlider, toSlider } = await load('whatif.js');
+  const { whatIf, fromSlider, toSlider, lastWithin, placeMarks } = await load('whatif.js');
+  // Marks: the last place within a price, and labels that never cover each other.
+  for (const limit of [-1, 0, 437, 999, 1000]) assert.equal(await lastWithin(5, async (v) => (v <= limit ? 5 : 6)), limit);
+  for (const width of [260, 340, 670]) for (let own = 0; own <= 1; own += 0.05) {
+    const label = (at, w, side) => ({ at, width: w, side });
+    const all = placeMarks([label(own, 140, 'below'), label(0.765, 215, 'above'), ...[0.52, 0.68, 0.88, 0.95, 0.23].map((at) => label(at, 90))], width);
+    for (const side of ['above', 'below']) {
+      const row = all.filter((m) => m.side === side).sort((a, b) => a.left - b.left);
+      assert.ok(row.every((m, i) => m.left >= 0 && m.right <= width && (!i || m.left > row[i - 1].right)), `${width} ${own}`);
+    }
+    assert.ok(all.length >= 2);
+  }
   for (const gb of [1, 100, 1000, 20000]) assert.ok(Math.abs(fromSlider(toSlider(gb)) / gb - 1) < 0.02, `${gb}`);
   const plan = (provider) => ({ plan: { id: provider, provider, name: '' } });
-  answers['POST /api/recommend'] = ({ size_gb: g }) => ({ best: [plan(g > 1500 ? 'Bigbox' : 'Small')], monthly_usd: g / 100, ranking: [] });
+  answers['POST /api/recommend'] = ({ size_gb: g }) => ({ best: [plan(g > 1500 ? 'Bigbox' : 'Small')], monthly_usd: g / 100, ranking: [], references: [{ name: 'Backblaze Computer Backup', monthly_usd: 8.25, notes: 'One computer.' }] });
   const from = sent.length, el = whatIf({ ownGB: 700 });
   assert.equal(sent.length, from); // nothing is asked while it is closed
   el.open = true;
@@ -629,6 +640,8 @@ const load = (name) => import(pathToFileURL(join(process.argv[2], name)));
   await settle();
   assert.match(el.text, /changes nothing: your backup stays at 700 GB/);
   assert.match(el.text, /700 GByour backupSmall/);
+  for (let i = 0; i < 40 && !/Backblaze is cheaper/.test(el.text); i++) await settle();
+  assert.match(el.text, /above 82\d GB, Backblaze is cheaper/);
   const slider = find(el, (n) => n.attrs.type === 'range')[0];
   slider.value = toSlider(2000);
   slider.dispatchEvent(new Event('input'));

@@ -190,6 +190,28 @@ func TestSuggestPassphrase(t *testing.T) {
 	if CheckPassphrase("hunter2") == nil || CheckPassphrase("aaaaaaaaaaaaaaaa") == nil {
 		t.Error("weak passphrase accepted")
 	}
+	// Every word can come up, and none much more often than another.
+	list := words()
+	seen := map[string]int{}
+	const rounds = 20000
+	for range rounds {
+		for _, w := range strings.Split(SuggestPassphrase(), "-") {
+			seen[w]++
+		}
+	}
+	if len(list) != 7772 || len(seen) != len(list) {
+		t.Fatalf("%d of %d words came up", len(seen), len(list))
+	}
+	mean := float64(rounds*suggestedWords) / float64(len(list))
+	chi := 0.0
+	for _, w := range list {
+		d := float64(seen[w]) - mean
+		chi += d * d / mean
+	}
+	// Expected is about the number of words, give or take 125.
+	if n := float64(len(list)); chi < n-1000 || chi > n+1000 {
+		t.Errorf("uneven choice of words: %.0f", chi)
+	}
 }
 
 // What the user adds changes nothing about the randomness of the system: the same
@@ -203,7 +225,7 @@ func TestExtraRandomness(t *testing.T) {
 		if got, err := ParseRecoveryKey(k); err != nil || len(got) != 32 || k == NewRecoveryKeyWith(extra) {
 			t.Errorf("%d bytes: %x %v", len(extra), got, err)
 		}
-		if p := SuggestPassphraseWith(extra); CheckPassphrase(p) != nil || len(p) != 35 || p == SuggestPassphraseWith(extra) {
+		if p := SuggestPassphraseWith(extra); CheckPassphrase(p) != nil || strings.Count(p, "-") != suggestedWords-1 || p == SuggestPassphraseWith(extra) {
 			t.Error(p)
 		}
 	}

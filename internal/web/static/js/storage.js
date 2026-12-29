@@ -27,9 +27,12 @@ export const external = (url, text) => /^https:\/\//.test(url || '')
   : null;
 
 // An honest comparison with the flat-rate services at this size.
+// The flat-rate service that prices are compared with first.
+export const mainReference = (refs) => refs?.find((r) => r.name.startsWith('Backblaze')) || refs?.[0];
+
 export function flatComparison(monthly, references, sizeGB) {
   const refs = references || [];
-  const main = refs.find((r) => r.name.startsWith('Backblaze')) || refs[0];
+  const main = mainReference(refs);
   if (!main) return null;
   const cap = (r) => { const m = /(\d+)\s*TB/.exec(r.name); return m ? Number(m[1]) * 1000 : Infinity; };
   const diff = main.monthly_usd - monthly;

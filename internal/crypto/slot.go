@@ -272,42 +272,6 @@ func ParseRecoveryKey(s string) ([]byte, error) {
 	return key, nil
 }
 
-// SuggestPassphrase returns a random pronounceable passphrase with about 100
-// bits of entropy, such as "kovim-datul-resob-pinag-lutef-bogar".
-func SuggestPassphrase() string { return SuggestPassphraseWith(nil) }
-
-// SuggestPassphraseWith also mixes in extra randomness. See mixed.
-func SuggestPassphraseWith(extra []byte) string {
-	const cons, vow = "bcdfghjklmnprstvz", "aeiou"
-	var stream []byte
-	pick := func(set string) byte {
-		for {
-			if len(stream) == 0 {
-				stream = mixed(256, extra, "passphrase")
-			}
-			b := int(stream[0])
-			stream = stream[1:]
-			if b < 256-256%len(set) { // reject to avoid bias
-				return set[b%len(set)]
-			}
-		}
-	}
-	var out strings.Builder
-	for g := 0; g < 6; g++ {
-		if g > 0 {
-			out.WriteByte('-')
-		}
-		for i := 0; i < 5; i++ {
-			if i%2 == 0 {
-				out.WriteByte(pick(cons))
-			} else {
-				out.WriteByte(pick(vow))
-			}
-		}
-	}
-	return out.String()
-}
-
 // CheckPassphrase rejects passphrases that offline guessing would break.
 func CheckPassphrase(p string) error {
 	p = norm.NFKC.String(p)

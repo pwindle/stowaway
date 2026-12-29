@@ -210,3 +210,6 @@ above with `node --experimental-websocket internal/web/dev/shots.mjs`, which nee
 ## License
 
 [MIT](LICENSE)
+
+The words for suggested passphrases are the [large word list of the EFF](https://www.eff.org/dice) by Joseph Bonneau,
+unchanged, under [CC BY](https://www.eff.org/copyright).
