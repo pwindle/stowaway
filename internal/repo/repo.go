@@ -59,6 +59,10 @@ type Repo struct {
 	idxFiles map[string][]crypto.ID // index object -> its packs
 	trFiles  map[string][]*packInfo // trash object -> its packs
 
+	farMu  sync.Mutex
+	far    *index   // finds things with the maps, see maps.go
+	mapped []string // the index objects that the maps cover, as of the last update
+
 	snapMu   sync.Mutex
 	snaps    map[string]*Snapshot
 	badSnaps map[string]bool // already warned about
@@ -600,6 +604,18 @@ func (r *Repo) Refresh(ctx context.Context) error {
 	return err
 }
 
+// CatchUp reloads the index if this repository has read it. While it only looks
+// around with maps, those are read again when something is missing from them.
+func (r *Repo) CatchUp(ctx context.Context) error {
+	r.idxMu.Lock()
+	loaded := r.idx != nil
+	r.idxMu.Unlock()
+	if !loaded {
+		return nil
+	}
+	return r.Refresh(ctx)
+}
+
 // ---- snapshots ----
 
 // Snapshots lists snapshots, newest first. Those that a wrong clock dated in the
@@ -773,7 +789,7 @@ func openCache(root, repoID string) (*cache, error) {
 		return nil, nil
 	}
 	c := &cache{dir: filepath.Join(root, repoID), root: root}
-	for _, d := range []string{"index", "trash", "snapshots", "removed", "packs"} {
+	for _, d := range []string{"index", "trash", "snapshots", "removed", "packs", mapDir} {
 		if err := os.MkdirAll(filepath.Join(c.dir, d), 0o700); err != nil {
 			return nil, err
 		}

@@ -30,6 +30,7 @@ export function kitSheet(kit) {
     kit.copies?.length > 0 && [h('h3', kit.copies.length > 1 ? 'Second copies, each complete' : 'Second copy, complete'), kit.copies.map(placeView)],
     h('h3', 'Code'),
     kit.qr ? qrImage(kit.qr) : h('p', { class: 'help' }, 'It is too long for a QR code.'),
+    h('p', { class: 'help' }, 'This one line holds the whole kit. It fits into a field of a password manager.'),
     h('p', { class: 'mono small-text breakable' }, kit.code),
     h('p', { class: 'small-text' }, `Backup ${kit.repo_id.slice(0, 12)} · made ${fmt.dateTime(kit.made)}`));
 }
@@ -76,7 +77,8 @@ export function kitDialog() {
         notice('', 'Keep it away from this computer, for example in a password manager. The passphrase can be there, too, but not on the same sheet of paper.'),
         h('div', { class: 'actions no-print' },
           button('Save to a file', () => saveText(`stowaway-recovery-kit-${fmt.dayKey(Date.now())}.txt`, kit.text)),
-          action('Copy it', async () => { await navigator.clipboard.writeText(kit.text); toast('Copied. Paste it into your password manager.'); }, 'quiet'),
+          action('Copy the page', async () => { await navigator.clipboard.writeText(kit.text); toast('Copied. Paste it into your password manager.'); }, 'quiet'),
+          action('Copy just the code', async () => { await navigator.clipboard.writeText(kit.code); toast('Copied. This one line holds the whole kit.'); }, 'quiet'),
           button('Print', () => window.print(), 'quiet'),
           button('Done', close, 'quiet')));
     };

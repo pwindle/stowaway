@@ -341,7 +341,7 @@ func (a *App) openCurrent(ctx context.Context) (*openRepo, error) {
 	if o := a.open; o != nil && o.key == key {
 		// Show what the command line tool or another computer added meanwhile.
 		if time.Since(o.refreshed) > time.Minute {
-			if err := o.r.Refresh(ctx); err == nil {
+			if err := o.r.CatchUp(ctx); err == nil {
 				o.refreshed = time.Now()
 			}
 		}

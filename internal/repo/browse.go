@@ -13,14 +13,14 @@ import (
 	"stowaway/internal/crypto"
 )
 
-// at runs fn with the node at a path in a snapshot. fn runs again if the index
-// turns out to be out of date.
-func (r *Repo) at(ctx context.Context, snapshotID, p string, fn func(idx *index, s *Snapshot, n *node) error) error {
+// at runs fn with the node at a path in a snapshot, using with to find things:
+// browse for one folder or file, withIndex for many. fn may run several times.
+func (r *Repo) at(ctx context.Context, with func(context.Context, func(*index) error) error, snapshotID, p string, fn func(idx *index, s *Snapshot, n *node) error) error {
 	s, err := r.Snapshot(ctx, snapshotID)
 	if err != nil {
 		return err
 	}
-	return r.withIndex(ctx, func(idx *index) error {
+	return with(ctx, func(idx *index) error {
 		n, err := r.lookupIn(ctx, idx, s, p)
 		if err != nil {
 			return err
@@ -34,7 +34,8 @@ func (r *Repo) List(ctx context.Context, snapshotID, p string) ([]Entry, error) 
 	p = path.Clean("/" + p)
 	var t *tree
 	var single *node
-	err := r.at(ctx, snapshotID, p, func(idx *index, _ *Snapshot, n *node) (err error) {
+	err := r.at(ctx, r.browse, snapshotID, p, func(idx *index, _ *Snapshot, n *node) (err error) {
+		single = nil
 		if n.Type != TypeDir {
 			single = n
 			return nil
@@ -79,7 +80,7 @@ func (r *Repo) Search(ctx context.Context, snapshotID, query string, limit int) 
 		match = func(name string) bool { ok, _ := path.Match(q, name); return ok }
 	}
 	var out []Entry
-	err := r.at(ctx, snapshotID, "/", func(idx *index, s *Snapshot, _ *node) error {
+	err := r.at(ctx, r.withIndex, snapshotID, "/", func(idx *index, s *Snapshot, _ *node) error {
 		out = []Entry{}
 		return r.walkTree(ctx, idx, s.Tree, "/", func(dir string, n *node) (bool, error) {
 			if match(strings.ToLower(n.name())) {
@@ -139,13 +140,13 @@ func (r *Repo) Versions(ctx context.Context, p string) ([]FileVersion, error) {
 func (r *Repo) OpenFile(ctx context.Context, snapshotID, p string) (io.ReadSeekCloser, Entry, error) {
 	f := &fileReader{ctx: ctx, r: r, cur: -1}
 	var e Entry
-	err := r.at(ctx, snapshotID, p, func(idx *index, _ *Snapshot, n *node) (err error) {
+	err := r.at(ctx, r.browse, snapshotID, p, func(idx *index, _ *Snapshot, n *node) (err error) {
 		e = n.entry(path.Dir(path.Clean("/" + p)))
 		if n.Type != TypeFile {
 			return fmt.Errorf("%s is not a file", p)
 		}
 		f.idx, f.n = idx, n
-		if f.offsets, err = offsets(idx, n); err != nil {
+		if f.offsets, err = r.offsets(ctx, idx, n); err != nil {
 			return fmt.Errorf("%s: %w", p, err)
 		}
 		return nil
@@ -157,10 +158,18 @@ func (r *Repo) OpenFile(ctx context.Context, snapshotID, p string) (io.ReadSeekC
 }
 
 // offsets returns where each chunk of a file starts, plus the total size.
-func offsets(idx *index, n *node) ([]int64, error) {
+func (r *Repo) offsets(ctx context.Context, idx *index, n *node) ([]int64, error) {
 	off := make([]int64, len(n.Content)+1)
+	if idx.far != nil {
+		if err := idx.far.prepare(ctx, crypto.Data, n.Content); err != nil {
+			return nil, err
+		}
+	}
 	for i, id := range n.Content {
-		refs := idx.find(id)
+		refs, err := r.find(ctx, idx, crypto.Data, id)
+		if err != nil {
+			return nil, err
+		}
 		if len(refs) == 0 {
 			return nil, fmt.Errorf("part %d of %d is %w", i+1, len(n.Content), errNotIndexed)
 		}

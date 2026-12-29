@@ -19,6 +19,8 @@ type index struct {
 	more  map[crypto.ID][]blobRef // the others: two computers may store the same blob
 
 	damaged []string // index and trash objects that could not be read
+
+	far *farIndex // if set, this index is empty and the maps are asked
 }
 
 type blobRef struct {

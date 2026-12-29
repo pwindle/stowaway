@@ -44,6 +44,7 @@ type packInfo struct {
 	blobs   []packBlob
 
 	loose bool // found at the provider, but no index object lists it
+	far   bool // from a map, with only the blob that was asked for
 	bare  bool // its trash record lacks the blobs; only an index object knows them
 }
 

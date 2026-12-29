@@ -895,6 +895,7 @@ func (r *Repo) Backup(ctx context.Context, o BackupOptions) (*Snapshot, error) {
 	if snap.ID, err = r.putMeta(ctx, "snapshot", "snapshots", js); err != nil {
 		return nil, fmt.Errorf("writing the snapshot: %w", err)
 	}
+	r.updateMaps(ctx)
 	return snap, nil
 }
 

@@ -94,6 +94,20 @@ func TestGetFilesBackWithKit(t *testing.T) {
 		if err != nil || got.Snapshots != 2 || got.RepoID != made.RepoID {
 			t.Fatal(got, err)
 		}
+		// Looking around does not load the whole index.
+		look, err := b.Repo(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if list, err := look.List(ctx, "latest", "/"); err != nil || len(list) == 0 {
+			t.Fatal(list, err)
+		}
+		if parts, _ := filepath.Glob(filepath.Join(home, "cache", "*", "*", "index", "*")); len(parts) > 0 {
+			t.Error("read the index:", parts)
+		}
+		if parts, _ := filepath.Glob(filepath.Join(home, "cache", "*", "*", "maps", "*")); len(parts) == 0 {
+			t.Error("did not use the maps")
+		}
 		restored(t, b, files)
 
 		// Whatever would change the backup is refused, and nothing runs by itself.

@@ -281,7 +281,15 @@ func isMissing(err error) bool {
 
 // loadBlob reads one blob, trying every copy the index knows.
 func (r *Repo) loadBlob(ctx context.Context, idx *index, kind crypto.Kind, id crypto.ID) ([]byte, error) {
-	refs := idx.find(id)
+	if idx.far != nil && kind == crypto.Tree {
+		if b, ok := idx.far.remembered(id); ok {
+			return b, nil
+		}
+	}
+	refs, err := r.find(ctx, idx, kind, id)
+	if err != nil {
+		return nil, err
+	}
 	if len(refs) == 0 {
 		return nil, fmt.Errorf("blob %s is %w", id.Short(), errNotIndexed)
 	}
@@ -289,6 +297,9 @@ func (r *Repo) loadBlob(ctx context.Context, idx *index, kind crypto.Kind, id cr
 	for _, ref := range refs {
 		p, err := r.readBlob(ctx, ref, kind)
 		if err == nil {
+			if idx.far != nil && kind == crypto.Tree {
+				idx.far.remember(id, p)
+			}
 			return p, nil
 		}
 		if ctx.Err() != nil {
@@ -303,7 +314,7 @@ func (r *Repo) loadBlob(ctx context.Context, idx *index, kind crypto.Kind, id cr
 
 func (r *Repo) readBlob(ctx context.Context, ref blobRef, kind crypto.Kind) ([]byte, error) {
 	b := ref.blob()
-	if kind != crypto.Tree || r.cache == nil {
+	if kind != crypto.Tree || r.cache == nil || ref.pack.far {
 		sealed, err := r.be.Get(ctx, packKey(ref.pack.id), int64(b.offset), int64(b.length))
 		if err != nil {
 			return nil, err

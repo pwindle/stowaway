@@ -15,6 +15,7 @@ write an independent reader. The code is in `internal/crypto` and `internal/repo
 | `snapshots/<id>` | one backup (JSON) | meta key |
 | `removed/<id>` | which snapshots were deleted on purpose, and what they were (JSON) | meta key |
 | `pins/<snapshot id>` | the snapshot with this ID is kept for good (JSON) | meta key |
+| `maps/<id>` | where blobs are, for reading in small parts. Can be missing | meta key |
 | `locks/<id>` | a running operation (JSON) | meta key |
 | `locks/init-<id>`, `locks/probe-<id>` | markers of setup and connection tests; ignore them | nothing |
 
@@ -32,7 +33,7 @@ KDF settings of the key slots. No names, no dates of files, no computer names.
   with a random nonce.
 - **Associated data** of a blob: `"blob\0" | kind | blob ID`. Of anything else:
   `"meta\0" | purpose | "\0" | name`, where purpose is `config`, `index`, `trash`,
-  `snapshot`, `lock`, `slot-info`, or `pack-header` (whose name is empty), and name is
+  `snapshot`, `lock`, `map`, `slot-info`, or `pack-header` (whose name is empty), and name is
   the last part of the object's key.
 - **Blob ID**: `HMAC-SHA-256(blob-id key, kind | plaintext)`. Kind is `d` (file data) or
   `t` (directory listing).
@@ -93,6 +94,28 @@ valid: a reader that misses a blob should read the headers of those packs. An in
 or snapshot object that does not authenticate is reported and left out, so that one damaged
 object does not make the rest unreadable. Nothing is deleted while a snapshot is unreadable.
 
+## Maps
+
+A map holds the same as some index objects, arranged so that a reader needs only small parts of it. With one, a phone can
+open a folder after reading some 100 KB, where the index of half a million files is about 20 MB.
+
+```
+"SWMP" | version 1 | uint32 header length | sealed header | sealed block | sealed block | ...
+header:     uint32 n | n index IDs (16) | uint32 n | n blocks: kind (1) | first (16) | uint32 entries
+pack block: SHA-256 (32) | uint32 size
+blob block: blob ID, first half (16) | uint32 pack | uint32 offset | uint32 sealed length | uint32 plaintext length
+```
+
+Blocks follow each other in the order of the header and have at most 2048 entries, so 64 KiB. Kind `p` lists packs and comes first;
+`t` and `d` list blobs, sorted by ID. `pack` counts through all pack blocks. The name for the associated data of block `i` is
+`<id>.<i>`, counted from 0.
+
+To find a blob, read the start of each map, then the one block of its kind that can hold the ID, then the pack block. If a map is
+missing, damaged, or does not list the blob, use the index: maps are only made from it, and nothing is deleted because of them.
+
+After a backup or prune, a map is written for the index objects that no map covers. It takes in smaller ones, so there are only
+ever a few. A map that names an index object that is gone is out of date and is deleted.
+
 ## Chunking
 
 FastCDC with a gear table derived from the `chunker` subkey: entry `i` is the first
@@ -128,7 +151,7 @@ only has `old`: the IDs and when they were deleted. Those are forgotten after 3 
 
 ## Order of operations
 
-- **Backup** writes packs, then the index that lists them, then the snapshot.
+- **Backup** writes packs, then the index that lists them, then the snapshot, then maps.
 - **Delete snapshots** writes the record under `removed/`, then deletes the snapshots. Bringing one back writes the pin,
   then the snapshot, then takes it out of the record.
 - **Rewrite snapshots** (`trim`) writes the new listings and their index, compares every new snapshot with its original

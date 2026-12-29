@@ -375,9 +375,9 @@ func (t *restorer) plan(ctx context.Context, p string, n *node, seen map[string]
 		if !t.wanted(dest, n) || !t.claim(p, dest) {
 			return nil
 		}
-		off, err := offsets(t.idx, n)
+		off, err := t.r.offsets(ctx, t.idx, n)
 		if err != nil && isMissing(err) && t.lookHarder(ctx) {
-			off, err = offsets(t.idx, n)
+			off, err = t.r.offsets(ctx, t.idx, n)
 		}
 		if err != nil {
 			t.fail(p, err)

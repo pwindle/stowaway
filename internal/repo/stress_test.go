@@ -639,8 +639,11 @@ func (w *world) look(p *pc, thorough bool) {
 	if err != nil || !res.OK() {
 		w.fatal("check: %v %+v", err, res)
 	}
+	phone := &pc{host: p.host} // has no index, so it looks around with the maps
+	w.open(phone)
 	for i := range snaps {
 		w.compare(p, &snaps[i])
+		w.compare(phone, &snaps[i])
 	}
 	w.count["thorough look"]++
 }

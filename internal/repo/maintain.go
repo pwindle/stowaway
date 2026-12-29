@@ -459,7 +459,9 @@ func (r *Repo) Prune(ctx context.Context, o PruneOptions) (*PruneResult, error) 
 	if delErr != nil {
 		return nil, fmt.Errorf("deleting old data: %w", delErr)
 	}
-	_, err = r.loadIndex(ctx, true)
+	if _, err = r.loadIndex(ctx, true); err == nil {
+		r.updateMaps(ctx)
+	}
 	return res, err
 }
 
@@ -696,7 +698,7 @@ func (r *Repo) Check(ctx context.Context, o CheckOptions) (*CheckResult, error) 
 				prog.FilesDone++
 				broken := slices.ContainsFunc(n.Content, func(id crypto.ID) bool { return good(id) == nil })
 				if !broken {
-					_, err := offsets(idx, n)
+					_, err := r.offsets(ctx, idx, n)
 					broken = err != nil
 				}
 				if broken && !damaged[p] {
