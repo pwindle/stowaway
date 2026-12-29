@@ -137,8 +137,22 @@ export function dashboardView(root, app) {
       buttons.length > 0 && h('div', { class: 'problem-actions' }, buttons));
   };
 
+  // A computer that only gets files back has nothing to be behind with.
+  function drawRestoreOnly(s) {
+    replace(head, h('div', { class: 'verdict ok' },
+      h('p', { class: 'mark' }, 'Open'),
+      h('h1', 'You can get files back from your backup here.'),
+      h('div', { class: 'actions' }, button('Get files back', go('#/files')), button('Back up this computer, too…', go('#/setup'), 'quiet')),
+      h('p', { class: 'help' }, 'This computer only reads the backup. It changes nothing there, and it is not backed up itself.')));
+    drawRunning(s.running);
+    replace(body,
+      s.problems?.length > 0 && section('Good to know', h('ul', { class: 'problems' }, problemList(s).map(problemRow))),
+      section('Reading from', h('ul', { class: 'paths' }, (s.members || []).map(memberRow))));
+  }
+
   function draw() {
     const s = app.status;
+    if (s.restore_only) return drawRestoreOnly(s);
     const [kind, mark, sentence] = verdict(s);
     const busy = s.running?.state === 'running';
     const last = s.last_backup;

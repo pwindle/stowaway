@@ -158,12 +158,12 @@ function endpointHelp(plan) {
 // the SSH host key confirmation. given is a destination described before, whose
 // secrets are still needed. simple shows only what cannot be left out; there, the
 // caller has a button that calls check().
-export function destinationForm({ type, plan, name, mode = 'new', given, simple = false, onChange = () => {} }) {
+export function destinationForm({ type, plan, name, mode = 'new', readOnly = false, given, simple = false, onChange = () => {} }) {
   const names = guides[plan?.id]?.fields || {}; // what the provider calls things
   let region = plan?.default_region || '';
   let auto = prefill(type, plan, region);
   const values = {};
-  for (const f of type.fields) values[f.key] = given?.params?.[f.key] ?? auto[f.key] ?? f.default ?? '';
+  for (const f of type.fields) values[f.key] = given?.params?.[f.key] ?? given?.secrets?.[f.key] ?? auto[f.key] ?? f.default ?? '';
   const inputs = {};
   const result = h('div', { 'aria-live': 'polite' });
   const form = { el: null, ok: false, exists: false };
@@ -237,7 +237,7 @@ export function destinationForm({ type, plan, name, mode = 'new', given, simple 
   // What still stands between the user and a tested connection, or ''.
   form.problem = () => {
     if (mustRegion && !validRegion.test(region)) return `Choose the region first. ${regionWhere(plan)}`;
-    return form.ok ? '' : 'Test the connection first, so you know the backup can be written.';
+    return form.ok ? '' : 'Test the connection first, so you know the backup can be ' + (mode === 'existing' ? 'read.' : 'written.');
   };
   const shown = type.fields.filter((f) => (simple ? names[f.key] || f.required : !advanced.has(f.key) && !(regionSelect && f.key === 'region')));
   const rest = simple ? [] : type.fields.filter((f) => advanced.has(f.key));
@@ -263,9 +263,9 @@ export function destinationForm({ type, plan, name, mode = 'new', given, simple 
       inputs[missing[0].key]?.focus();
       return;
     }
-    replace(result, notice('', 'Writing a small test file, reading it back and removing it…'));
+    replace(result, notice('', readOnly ? 'Looking for the backup…' : 'Writing a small test file, reading it back and removing it…'));
     try {
-      const r = await post('/api/test-destination', form.input());
+      const r = await post('/api/test-destination', { ...form.input(), ...(readOnly && { read_only: true }) });
       form.exists = r.exists;
       const wrong = mode === 'existing' ? !r.exists : r.exists;
       form.ok = !wrong;
@@ -311,18 +311,43 @@ export const formsProblem = (forms) => (!forms.length ? 'Connect the storage fir
 
 // Storage the user already has: choose its kind, then fill in its form.
 // onForm(form) is called with every new form; taken() lists names in use.
-export function ownStorage(types, { label = 'Kind of storage', initial = types[0].name, taken = () => [], mode, given, onForm }) {
+export function ownStorage(types, { label = 'Kind of storage', initial = types[0].name, taken = () => [], mode, readOnly, given, onForm }) {
   const holder = h('div');
   const pick = (chosen) => {
     const type = types.find((t) => t.name === chosen) || types[0];
     const known = given?.type === type.name ? given : undefined;
-    const form = destinationForm({ type, name: known?.name || uniqueName(type.name, taken()), mode, given: known });
+    const form = destinationForm({ type, name: known?.name || uniqueName(type.name, taken()), mode, readOnly, given: known });
     replace(holder, form.el);
     onForm(form, type.name);
   };
   const select = field(label, h('select', { value: initial, onchange: (e) => pick(e.target.value) }, types.map((t) => h('option', { value: t.name }, t.title))));
   pick(initial);
   return h('div', { class: 'own' }, select, holder);
+}
+
+// Where an existing backup is, entered by hand. known are places described before.
+// The result changes with the layout: forms, one per place, and redundancy.
+export function existingPlaces(types, { known = [], redundancy = { data: 1, parity: 0 }, readOnly } = {}) {
+  const holder = h('div');
+  const places = { el: null, forms: [], redundancy: { ...redundancy } };
+  const now = `${redundancy.data}+${redundancy.parity}`;
+  const draw = () => {
+    const count = places.redundancy.data + places.redundancy.parity, forms = places.forms;
+    forms.length = count;
+    replace(holder, Array.from({ length: count }, (_, i) => ownStorage(types, {
+      label: count > 1 ? `Storage ${i + 1} of ${count}` : 'Kind of storage',
+      initial: known[i]?.type || 's3', given: known[i], mode: 'existing', readOnly,
+      taken: () => forms.filter((f, j) => f && j !== i).map((f) => f.input().name),
+      onForm: (form) => { forms[i] = form; },
+    })));
+  };
+  draw();
+  places.el = h('div', field('How was it stored?', h('select', {
+    value: now,
+    onchange: (e) => { const [data, parity] = e.target.value.split('+').map(Number); places.redundancy = { data, parity }; draw(); },
+  }, h('option', { value: '1+0' }, 'In one place'), h('option', { value: '1+1' }, 'Mirrored in two places'), h('option', { value: '2+1' }, 'Spread over three places'),
+  !['1+0', '1+1', '2+1'].includes(now) && h('option', { value: now }, `${now}, as in the settings file`))), holder);
+  return places;
 }
 
 // Sign-up links and a form for one recommended plan.

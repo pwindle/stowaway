@@ -183,6 +183,35 @@ func TestEndToEnd(t *testing.T) {
 		t.Errorf("imported: %q", r.out)
 	}
 	must(t, exitOK, "snapshots") // the storage and its keys are still there
+
+	// A third one only gets files back, with the recovery kit.
+	kit := filepath.Join(t.TempDir(), "kit.txt")
+	must(t, exitOK, "kit", kit)
+	if r := runCLI(t, "", "kit", kit); r.code == exitOK {
+		t.Error("the kit was written over a file")
+	}
+	if r := must(t, exitOK, "kit"); !strings.Contains(r.out, "WHERE THE BACKUP IS") {
+		t.Errorf("kit: %q", r.out)
+	}
+	t.Setenv("STOWAWAY_HOME", t.TempDir())
+	if r := runCLI(t, "", "setup", "--restore-only", "--kit", kit, "--source", src, "--recovery-key", "file:"+keyFile); r.code != exitUsage {
+		t.Errorf("--restore-only with --source: %d", r.code)
+	}
+	rescued := decode[setupOutput](t, must(t, exitOK, "setup", "--restore-only", "--kit", kit, "--recovery-key", "file:"+keyFile, "--json"))
+	if rescued.RepoID != out.RepoID || rescued.Snapshots != 2 {
+		t.Errorf("restore only: %+v", rescued)
+	}
+	target = t.TempDir()
+	must(t, exitOK, "restore", "--to", target, "/")
+	if got, err := os.ReadDir(target); err != nil || len(got) == 0 {
+		t.Error("nothing was restored", err)
+	}
+	if r := runCLI(t, "", "backup"); r.code == exitOK {
+		t.Error("a computer that only restores made a backup")
+	}
+	if r := must(t, exitOK, "status"); strings.Contains(r.out, "Nothing has been backed up") {
+		t.Errorf("status: %q", r.out)
+	}
 }
 
 // The wizard is driven with typed answers; hidden input reads lines too when

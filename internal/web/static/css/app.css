@@ -364,11 +364,21 @@ dialog::backdrop { background: #04101499; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+.kit { max-width: none; }
+.kit h3 { margin: 1rem 0 .3rem; }
+.kit h4 { margin: .6rem 0 .2rem; }
+.kit ol { margin: .5rem 0; padding-left: 1.4rem; }
+.qr { display: block; width: min(100%, 15rem); margin: .5rem 0; }
 @media print {
+  /* Paper is white in the dark theme, too. */
+  :root:root[lang] { color-scheme: light; --bg: #fff; --paper: #fff; --ink: #000; --muted: #333; --rule: #999; --rule-soft: #ccc; --edge: #666; --accent: #000; }
   body { display: block; background: #fff; color: #000; }
   .spine, .rail, .wizard-nav, .no-print, .actions, #toasts, .dialog-head { display: none !important; }
   body:has(dialog.printable) > main { display: none; }
   .keycard { background: #fff; border-color: #000; }
+  .kit { border: 0; padding: 0; }
+  dialog.printable .notice { display: none; }
+  dialog.printable { position: static; width: auto; max-width: none; max-height: none; border: 0; overflow: visible; }
 }
 
 /* What to back up */

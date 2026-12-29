@@ -1,7 +1,7 @@
 // Development stand-in for `stowaway serve`: serves static/ with the same
 // Content-Security-Policy and answers the API with made-up data.
 //   node mock.mjs                      STATE=healthy PORT=7990
-//   http://127.0.0.1:7990/?state=unconfigured|healthy|running|problems|redundant|copies|unknown|never|locked|tidy
+//   http://127.0.0.1:7990/?state=unconfigured|healthy|running|problems|redundant|copies|unknown|never|locked|tidy|restore
 // tidy is healthy without the deliberately awkward data, for the pictures in the README (shots.mjs).
 // ?state= also signs in: it sets the session cookie and hands over the key, as
 // `stowaway ui` does with its single-use link (printed at start). The API then
@@ -179,6 +179,7 @@ function reset(next) {
     config.destinations = [dest('backblaze', 'b2'), dest('wasabi', 'wasabi'), dest('hetzner', 'hetzner-object')];
     config.redundancy = { data: 2, parity: 1 };
   }
+  if (state === 'restore') Object.assign(config, { restore_only: true, sources: [], excludes: [], schedule: { mode: 'manual' } });
   if (state === 'unknown') config.destinations = [{ name: 'nas', type: 'local', params: { path: 'D:\\Archive' } }];
   alarm = state === 'redundant'; vanished = state === 'tampered';
   removed = snapshots.length ? [8, 11].map((d) => ({ snapshot: snapshot(now() - d * DAY, 2), removed_at: iso(now() - 2 * DAY), removed_by: 'ALEX-LAPTOP', replaced: false, until: iso(now() + 5 * DAY) })) : [];
@@ -252,6 +253,16 @@ const PROBLEMS = {
     ['mystery', 'A problem this page has never heard of.'],
   ],
 };
+// The pattern only looks like a QR code. The real one comes from the program.
+function kitFor(secrets) {
+  const size = 57;
+  let path = '';
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if ((x * 7 + y * 13 + x * y) % 5 < 2) path += `M${x} ${y}h1v1H${x}z`;
+  const place = (d) => ({ name: d.name, type: d.type, title: d.type === 'local' ? 'Folder or drive' : `Provider ${d.plan_id}`, url: d.plan_id ? 'https://example.com/keys' : '',
+    rows: Object.entries(d.params).map(([label, value]) => ({ label, value })), needs: d.secret_keys && !secrets[d.name] ? ['Access key ID', 'Secret access key'] : [], has_key: !!secrets[d.name], can_write: JSON.stringify(secrets[d.name] || '').includes('write') });
+  const code = `STOWAWAY-KIT-1:${'eJxVjk0KwjAQha8SsnZh'.repeat(18)}.`;
+  return { code, qr: { size, path }, repo_id: config.repo_id, host: 'ALEX-LAPTOP', made: iso(now()), redundancy: config.redundancy, places: config.destinations.map(place), copies: (config.copies || []).map(place), text: `STOWAWAY RECOVERY KIT\r\n${code}\r\n` };
+}
 function status() {
   const configured = state !== 'unconfigured';
   let list = state === 'never' ? [['never_backed_up', 'Nothing has been backed up from this computer yet.']] : PROBLEMS[state] || [];
@@ -263,7 +274,7 @@ function status() {
     ...(state === 'problems' ? { down: 'The storage provider rejected the access key.' } : {}),
     ...(state === 'redundant' && d.name === 'wasabi' ? { down: 'The server did not answer.', behind: true } : {}),
     ...(state === 'redundant' && d.name === 'hetzner' ? { behind: true } : {}) })) : [];
-  return { configured, simple: configured && !!config.simple, copies: configured ? copyStatus() : [], healthy: configured && list.every(([c]) => c === 'copy_stale') && snapshots.length > 0, problems: list.map((p) => p[1]), problem_codes: list.map((p) => p[0]), destinations: names, members, redundancy: config.redundancy,
+  return { configured, restore_only: !!config.restore_only, simple: configured && !!config.simple, copies: configured ? copyStatus() : [], healthy: configured && list.every(([c]) => c === 'copy_stale') && snapshots.length > 0, problems: list.map((p) => p[1]), problem_codes: list.map((p) => p[0]), destinations: names, members, redundancy: config.redundancy,
     last_backup: snapshots[0], last_verified: snapshots.length ? iso(now() - 3.4 * HOUR) : undefined, next_backup: configured && !paused && !list.length && snapshots.length ? iso(now() + 41 * 60e3) : undefined, paused, running: running || undefined,
     stats: snapshots.length ? { snapshots: snapshots.length, packs: 6420, blobs: 210000, stored_bytes: 431e9, trash_bytes: 3.2e9, unique_bytes: 455e9, logical_bytes: 6.1e12 } : undefined, version: ['tidy', 'unconfigured'].includes(state) ? '0.2.0' : '0.1.0' };
 }
@@ -325,6 +336,14 @@ function api(method, path, query, body) {
   if (route === 'GET /api/fs') { const p = query.get('path') || ''; return { path: p, parent: p.includes('\\Users\\') ? p.slice(0, p.lastIndexOf('\\')) : p.length > 3 ? p.slice(0, 3) : '', entries: (fsTree[p] || []).map((c) => ({ name: p ? c.split('\\').filter(Boolean).pop() : c, path: c, dir: true, size: 0 })) }; }
   if (route === 'POST /api/recommend') return recommend(body);
   if (route === 'POST /api/scan') return { files: body.sources.length * 16070, dirs: 1204, bytes: body.sources.length * 1.375e11, excluded: 920, excluded_bytes: 4e9, cloud_only: 12, errors: 0 };
+  if (route === 'POST /api/kit') return kitFor(body.secrets || {});
+  if (route === 'POST /api/kit/read') {
+    if (!body.text.includes('STOWAWAY-KIT-1:')) throw new Fail(400, 'bad_request', 'There is no recovery kit code in this text. It starts with STOWAWAY-KIT-1: and ends with a dot.');
+    const strip = ({ secret_keys, ...d }) => ({ ...d, secrets: {} });
+    return { repo_id: config.repo_id, host: 'ALEX-LAPTOP', made: iso(now() - 30 * DAY), redundancy: { data: 1, parity: 0 },
+      destinations: [strip({ name: 'backblaze', plan_id: 'b2', type: 's3', params: { endpoint: 's3.us-west-004.backblazeb2.com', bucket: 'alex-stowaway-old' } })],
+      copies: [strip({ name: 'usb-drive', type: 'local', params: { path: 'E:\\stowaway-old' } })] };
+  }
   if (route === 'POST /api/test-destination') {
     const p = body.params || {}, where = `${p.bucket || ''}${p.path || ''}${p.host || ''}${p.remote || ''}`;
     if (body.type === 'sftp' && !p.host_key) throw new Fail(409, 'host_key', 'The server is not known yet.', { fingerprint: 'SHA256:u6gDM9yrXa0c2nkVQzLx6N0sVbS1oVdQk3m0V9y2b7E', host: p.host });
@@ -335,6 +354,7 @@ function api(method, path, query, body) {
     if (state !== 'unconfigured' && !body.replace) throw new Fail(400, 'bad_request', 'This computer is already set up.');
     state = 'never'; config.destinations = body.destinations.map(({ secrets, ...d }) => d); config.redundancy = body.redundancy; config.sources = body.sources; config.schedule = body.schedule; config.excludes = body.excludes; config.copies = []; copyState = {};
     config.simple = !!body.simple; config.retention = { ...history.find((c) => c.id === (body.history || 'long')).policy };
+    if (body.restore_only) { const d = config.destinations; reset('restore'); config.destinations = d; return { repo_id: config.repo_id, snapshots: snapshots.length }; }
     if (body.existing) { reset('healthy'); return { repo_id: config.repo_id, snapshots: snapshots.length }; }
     return { repo_id: config.repo_id, recovery_key: '7KQ2-9XDT-4HJ8-W3NP-VC5B-ZG6Y-1FMT-8RD2-QM0A-ER5S-K3TB-6HWN-PJ94-XC7V', snapshots: 0 };
   }

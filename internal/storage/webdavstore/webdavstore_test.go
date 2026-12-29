@@ -302,3 +302,22 @@ func TestParseListing(t *testing.T) {
 		}
 	}
 }
+
+// Somebody who looks for a backup and mistypes the folder must not create one.
+func TestExpectExisting(t *testing.T) {
+	ctx := context.Background()
+	s := newServer(t)
+	c := s.config(s.URL + "/dav/mistyped")
+	c.Params["expect_existing"] = "true"
+	if _, err := storage.Open(ctx, c); err == nil {
+		t.Fatal("opened a folder that does not exist")
+	}
+	if _, err := s.fs.Stat(ctx, "/mistyped"); err == nil {
+		t.Fatal("the folder was created")
+	}
+	s.open(t)
+	c.Params["url"] = s.URL + "/dav/repo"
+	if _, err := storage.Open(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+}

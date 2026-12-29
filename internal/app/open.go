@@ -92,6 +92,23 @@ func openBackend(ctx context.Context, d DestinationInput, configured bool) (stor
 	return quiet{b, d.Secrets}, nil
 }
 
+// openToRead opens a destination without changing anything there: a folder or
+// bucket that is missing, perhaps because of a typing error, is not created.
+func openToRead(ctx context.Context, d DestinationInput) (storage.Backend, error) {
+	if slices.Contains([]string{"local", "s3", "sftp", "webdav"}, d.Type) {
+		d.Params = maps.Clone(d.Params)
+		if d.Params == nil {
+			d.Params = map[string]string{}
+		}
+		d.Params["expect_existing"] = "true"
+	}
+	b, err := openBackend(ctx, d, true)
+	if err != nil {
+		return nil, err
+	}
+	return readOnly{b, errRestoreOnly}, nil
+}
+
 // deadBackend stands in for a destination of a redundant set that cannot be
 // opened, so that the others can still be used.
 type deadBackend struct {
@@ -124,6 +141,7 @@ func reason(err error, d Destination) string {
 // stackOptions says how to open the destinations.
 type stackOptions struct {
 	strict bool // every one must open; otherwise up to Parity may be missing
+	read   bool // see openToRead
 	// fresh reports whether a destination may be new, so that a missing folder
 	// is created. Otherwise it is a drive that is not plugged in.
 	fresh func(name string) bool
@@ -140,7 +158,13 @@ func (a *App) buildStack(ctx context.Context, dests []DestinationInput, r Redund
 		}
 	}
 	for _, d := range dests {
-		b, err := openBackend(ctx, d, !opts.fresh(d.Name))
+		var b storage.Backend
+		var err error
+		if opts.read {
+			b, err = openToRead(ctx, d)
+		} else {
+			b, err = openBackend(ctx, d, !opts.fresh(d.Name))
+		}
 		if err != nil {
 			if opts.strict || len(dests) == 1 || len(s.down) >= r.Parity || ctx.Err() != nil {
 				closeAll()
@@ -173,6 +197,9 @@ func (a *App) buildStack(ctx context.Context, dests []DestinationInput, r Redund
 		}
 		b = sp
 		s.spread, _ = sp.(*spread.Spread)
+	}
+	if opts.read {
+		b = readOnly{b, errRestoreOnly} // before a spread tries every destination
 	}
 	s.backend = storage.WithStats(storage.WithLimits(b, a.up, a.downLim), s.traffic)
 	return s, nil
@@ -242,7 +269,7 @@ func (a *App) openConfig(ctx context.Context, cfg Config) (*openRepo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the key of this computer is missing; run setup again: %w", err)
 	}
-	s, err := a.buildStack(ctx, dests, cfg.Redundancy, stackOptions{fresh: noDestination})
+	s, err := a.buildStack(ctx, dests, cfg.Redundancy, stackOptions{fresh: noDestination, read: cfg.RestoreOnly})
 	if err != nil {
 		return nil, err
 	}
@@ -252,6 +279,7 @@ func (a *App) openConfig(ctx context.Context, cfg Config) (*openRepo, error) {
 		CacheDir:  a.cacheDir(cfg.RepoID),
 		OnWarning: func(msg string) { a.logf("%s", msg) },
 		OnVanish:  a.onVanish,
+		ReadOnly:  cfg.RestoreOnly,
 	})
 	if err != nil {
 		s.backend.Close()

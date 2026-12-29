@@ -8,7 +8,8 @@ import { measurement } from '../selection.js';
 import { storageTypes, destinationForm, uniqueName } from '../storage.js';
 import { guides, guideSteps } from '../guides.js';
 import { openSettings } from '../settingsfile.js';
-import { setupView, keySheet } from './setup.js';
+import { setupView, keySheet, kitHint } from './setup.js';
+import { recoverView } from './recover.js';
 
 const EASY = ['b2', 'idrive-e2']; // the providers with the fewest steps
 const GAMES = 'group:games';
@@ -28,8 +29,10 @@ export function startView(root, app, opts = {}) {
       h('p', { class: 'help' }, 'You can switch between the simple and the full view at any time, in Settings.'),
       h('h2', 'Used Stowaway before?'),
       h('div', { class: 'actions' },
+        button('Get my files back', () => show(recoverView)),
         button('Connect to an existing backup', () => show(setupView, { existing: true }), 'quiet'),
-        action('Open a settings file…', async () => { const read = await openSettings(); if (read) choose(read); }, 'quiet')));
+        action('Open a settings file…', async () => { const read = await openSettings(); if (read) choose(read); }, 'quiet')),
+      h('p', { class: 'help' }, 'Get my files back only reads the backup: for a lost or broken computer, or to fetch a few files somewhere else. Connect is for backing up this computer into a backup you already have.'));
   }
   function choose(read) {
     modal('Use this settings file', (close) => [
@@ -180,6 +183,7 @@ export function simpleSetupView(root, app, { replaceExisting = false, onStart } 
     add(stage, [h('h1', 'Everything is ready'),
       h('p', { class: 'lead' }, 'Start the first backup now. It can take hours or even days, and you can use the computer as usual. After that, Stowaway quietly saves what is new every hour. You only hear from it if something is wrong.'),
       manifest([['Goes to', ranked], ['Saves', selection().sources.join(', ')]]),
+      kitHint(),
       check('Start Stowaway when I sign in to this computer (Recommended)', true, (v) => { start = v; }, 'Without this, backups stop when the computer restarts.'),
       h('div', { class: 'wizard-nav' }, action('Start the first backup', async () => { await settle(); await post('/api/backup', { force: false }); app.go('#/'); })),
       h('details', h('summary', 'A spare key, in case you lose the words'),

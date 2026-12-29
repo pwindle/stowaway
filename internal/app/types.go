@@ -88,6 +88,9 @@ type Config struct {
 	MonthlyBudgetUSD  float64       `json:"monthly_budget_usd,omitempty"` // warn above this
 	Notify            Notify        `json:"notify"`
 	Updates           string        `json:"updates"` // what to do about new versions: UpdatesAuto (default), UpdatesNotify or UpdatesOff
+	// RestoreOnly means that this computer only gets files back. It needs no more
+	// than read access, and never changes the backup.
+	RestoreOnly bool `json:"restore_only,omitempty"`
 	// Simple makes the page show only what most people need.
 	Simple bool `json:"simple,omitempty"`
 	// SecretRef names this configuration's entries in the secret store.
@@ -112,6 +115,9 @@ type SetupRequest struct {
 	Sources     []string `json:"sources"`
 	Excludes    []string `json:"excludes,omitempty"`
 	Schedule    Schedule `json:"schedule"`
+	// RestoreOnly, with Existing, connects to get files back and nothing else.
+	// Sources and Schedule are ignored, and nothing is written to the storage.
+	RestoreOnly bool `json:"restore_only,omitempty"`
 	// Replace allows this on a computer that is already set up. The backup it
 	// was set up with stays where it is, but this computer forgets about it.
 	Replace bool `json:"replace,omitempty"`
@@ -213,10 +219,12 @@ const (
 
 // Status is the overview shown on the dashboard.
 type Status struct {
-	Configured bool     `json:"configured"`
-	Simple     bool     `json:"simple"`
-	Healthy    bool     `json:"healthy"`
-	Problems   []string `json:"problems"` // things the user should act on, most important first
+	Configured bool `json:"configured"`
+	// RestoreOnly is Config.RestoreOnly. There is nothing to fix then.
+	RestoreOnly bool     `json:"restore_only,omitempty"`
+	Simple      bool     `json:"simple"`
+	Healthy     bool     `json:"healthy"`
+	Problems    []string `json:"problems"` // things the user should act on, most important first
 	// Codes names each problem, in the same order, so that a user interface
 	// can offer the matching action. See the Problem constants.
 	Codes        []string       `json:"problem_codes"`

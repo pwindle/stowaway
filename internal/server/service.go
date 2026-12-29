@@ -31,6 +31,8 @@ type Service interface {
 	BackupAppProgress() app.LogProgress
 	BackupAppHistory(ctx context.Context, id string, sources, excludes []string) (*backupapp.History, error)
 	TestDestination(ctx context.Context, d app.DestinationInput) (exists bool, err error)
+	FindBackup(ctx context.Context, d app.DestinationInput) (exists bool, err error)
+	RecoveryKit(ctx context.Context, secrets map[string]map[string]string) (*app.Kit, error)
 	Setup(ctx context.Context, r app.SetupRequest) (*app.SetupResult, error)
 	UpdateSecrets(ctx context.Context, destination string, secrets map[string]string) error
 	Repo(ctx context.Context) (Repository, error)

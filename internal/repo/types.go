@@ -51,7 +51,7 @@ func (e *LockedError) Error() string {
 type Unlock struct {
 	Passphrase   string
 	RecoveryKey  string
-	DeviceSecret string // from Repo.AddDevice, kept in the OS keychain
+	DeviceSecret string // from Repo.AddDevice or Repo.LocalDevice, kept in the OS keychain
 }
 
 // InitOptions configures a new repository.

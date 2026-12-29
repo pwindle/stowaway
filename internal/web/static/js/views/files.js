@@ -81,6 +81,7 @@ function virtualList({ label, renderRow, onOpen, onToggle }) {
 }
 
 export function filesView(root, app, [sub] = []) {
+  const readOnly = app.status?.restore_only; // this computer cannot change the backup
   let snapshots = [], snap = null, path = '/', query = '';
   const selected = new Map();
   let listAbort = new AbortController();
@@ -203,14 +204,14 @@ export function filesView(root, app, [sub] = []) {
         snap.pinned && h('span', { class: 'tag done' }, 'kept for good')),
       h('p', { class: 'snap-actions' },
         older && button('What changed', () => changes(snap, older), 'link'),
-        action(snap.pinned ? 'Stop keeping it for good' : 'Keep it for good', async () => {
+        !readOnly && action(snap.pinned ? 'Stop keeping it for good' : 'Keep it for good', async () => {
           const on = !snap.pinned;
           await post(`/api/snapshots/${encodeURIComponent(snap.id)}/pin`, { on });
           snap.pinned = on;
           toast(on ? 'This point stays until you delete it.' : 'Your history setting decides about it again.');
           choose(snap);
         }, 'link'),
-        button('Delete this backup point', async () => {
+        !readOnly && button('Delete this backup point', async () => {
           if (!(await confirmDialog('Delete this backup point?', `The point from ${fmt.dateTime(snap.time)} will be removed. Files that exist in other points stay. Until the grace period has passed you can bring it back.`, 'Delete it', 'danger'))) return;
           try { await del(`/api/snapshots/${encodeURIComponent(snap.id)}`); toast('Deleted. You can still bring it back, see below the list of backups.'); load(); } catch (e) { toast(e.message, 'bad'); }
         }, 'link')));
@@ -283,6 +284,7 @@ export function filesView(root, app, [sub] = []) {
 
   // Deleted points are offered only while they can still come back.
   async function loadDeleted() {
+    if (readOnly) return;
     const gone = await get('/api/snapshots/removed').catch(() => []);
     for (const box of [deleted, deletedNarrow]) {
       replace(box, gone?.length > 0 && button(`${fmt.plural(gone.length, 'deleted point')}…`, () => deletedDialog(gone), 'link'));

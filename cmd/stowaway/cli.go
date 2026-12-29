@@ -122,6 +122,7 @@ func init() {
 		{"move", "", "Move the backup to another provider", "stowaway move --plan b2 --param bucket=my-backup --secret access_key=env:B2_KEY_ID --secret secret_key=env:B2_KEY", (*cli).move},
 		{"replace", "<destination>", "Rebuild one destination of a split backup somewhere else", "stowaway replace b2 --plan idrive-e2 --param bucket=my-backup --secret access_key=env:E2_KEY_ID --secret secret_key=env:E2_KEY", (*cli).replace},
 		{"keys", "list|add-passphrase|add-recovery|remove <id>", "Manage the ways to unlock the backup", "stowaway keys add-recovery --recovery-key-file key.txt", (*cli).keys},
+		{"kit", "[file]", "Make a recovery kit, which says where the backup is", "stowaway kit stowaway-kit.txt", (*cli).kit},
 		{"unlock", "", "Remove locks left by an interrupted run", "stowaway unlock", (*cli).unlock},
 		{"config", "show|get <key>|set <key> <value>|export <file>|import <file>", "Show or change settings", "stowaway config set schedule.mode daily", (*cli).config},
 		{"backends", "", "List storage types and their settings", "stowaway backends", (*cli).backends},

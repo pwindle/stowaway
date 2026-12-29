@@ -8,8 +8,9 @@ import { measurement, spaceView, folderPattern } from '../selection.js';
 import { oldVersions } from '../estimate.js';
 import { randomPad } from '../entropy.js';
 import { whatIf } from '../whatif.js';
+import { kitDialog } from '../kit.js';
 import { saveText, applySettings } from '../settingsfile.js';
-import { storageTypes, rankingTable, flatComparison, planConnect, ownStorage, formsProblem, planName, planFacts, uniqueName } from '../storage.js';
+import { storageTypes, rankingTable, flatComparison, planConnect, ownStorage, existingPlaces, formsProblem, planName, planFacts, uniqueName } from '../storage.js';
 
 const TIMES = [
   [60, 'Every hour (Recommended)'], [15, 'Every 15 minutes'], [240, 'Every 4 hours'], [720, 'Every 12 hours'],
@@ -49,6 +50,15 @@ export const historyName = (c, recommended) => (c.id === recommended ? `${c.name
 
 // Opening the wizard on a computer that already backs up.
 export function startOverView(root, app, start) {
+  if (app.status.restore_only) {
+    add(root, [
+      h('h1', 'Back up this computer, too'),
+      h('p', { class: 'lead' }, 'So far it only gets files back. On the next page, choose “Connect to an existing backup” to add this computer to the backup you already have, or set up a new one.'),
+      h('p', 'You need the passphrase or the recovery key again, and sign-in details for the storage that can also write.'),
+      h('div', { class: 'actions' }, button('Go on', start), button('Go to the overview', () => app.go('#/'), 'quiet')),
+    ]);
+    return () => {};
+  }
   add(root, [
     h('h1', 'This computer is already set up'),
     h('p', { class: 'lead' }, 'Your backups carry on as before. There is nothing you need to do here.'),
@@ -74,6 +84,10 @@ export function keySheet(result) {
       button('Save to a file', () => saveText('stowaway-recovery-key.txt', `Stowaway recovery key\r\n\r\n${key}\r\n\r\nBackup: ${result?.repo_id}\r\nMade: ${new Date().toISOString()}\r\n\r\nKeep this somewhere other than the computer you back up.\r\n`), 'quiet')),
   ];
 }
+
+// Shown once the backup exists, because the kit says where it is.
+export const kitHint = () => notice('', h('p', h('strong', 'One more thing to keep: your recovery kit.'), ' If this computer is lost, it says where your backup is. With it and your passphrase, any computer can get your files back.'),
+  h('div', { class: 'actions' }, button('Make my recovery kit (Recommended)', kitDialog, 'small')));
 
 const rules = (p) => JSON.stringify(Object.entries(p || {}).filter(([, v]) => v).sort(([a], [b]) => (a < b ? -1 : 1)));
 
@@ -514,6 +528,7 @@ export function setupView(root, app, { replaceExisting = false, existing = false
         !st.existing && st.copyPath.trim() && !st.copyError && ['Second copy', st.copyPath.trim()],
       ]),
       copyFailure(),
+      !st.existing && kitHint(),
       scheduled && check('Start Stowaway when I sign in to this computer (Recommended)', true, (v) => { start = v; }, 'Backups only run while Stowaway runs. Without this, they stop when the computer restarts, until you open it again.'),
       h('div', { class: 'wizard-nav' },
         st.existing && action('Browse the files', async () => { await settle(); app.go('#/files'); }, 'quiet'),
@@ -531,32 +546,12 @@ export function setupView(root, app, { replaceExisting = false, existing = false
     const box = h('div');
     add(stage, [header('Where is the backup?', 'Enter the same storage details as on the computer that made it.'), box]);
     fill(box, storageTypes, (types) => {
-      const holder = h('div');
       const known = imported?.destinations || [];
-      let count = Math.max(1, known.length);
-      const forms = st.forms = []; // kept when another step is opened from the top
-      st.redundancy = known.length ? { ...imported.redundancy } : { data: 1, parity: 0 };
-      const draw = () => {
-        forms.length = count;
-        replace(holder, Array.from({ length: count }, (_, i) => ownStorage(types, {
-          label: count > 1 ? `Storage ${i + 1} of ${count}` : 'Kind of storage',
-          initial: known[i]?.type || 's3', given: known[i], mode: 'existing',
-          taken: () => forms.filter((f, j) => f && j !== i).map((f) => f.input().name),
-          onForm: (form) => { forms[i] = form; },
-        })));
-      };
-      draw();
-      const now = `${st.redundancy.data}+${st.redundancy.parity}`;
-      const layout = field('How was it stored?', h('select', {
-        value: now,
-        onchange: (e) => {
-          const [d, p] = e.target.value.split('+').map(Number);
-          st.redundancy = { data: d, parity: p }; count = d + p; draw();
-        },
-      }, h('option', { value: '1+0' }, 'In one place'), h('option', { value: '1+1' }, 'Mirrored in two places'), h('option', { value: '2+1' }, 'Spread over three places'),
-      !['1+0', '1+1', '2+1'].includes(now) && h('option', { value: now }, `${st.redundancy.data}+${st.redundancy.parity}, as in the settings file`)));
-      return h('div', layout, holder, nav(() => { if (existing && onStart) return onStart(); st.existing = false; st.history = ''; st.redundancy = { data: 1, parity: 0 }; st.forms = []; go(0); }, button('Continue', () => {
-        const missing = formsProblem(forms);
+      const places = existingPlaces(types, { known, ...(known.length && { redundancy: imported.redundancy }) });
+      st.forms = places.forms; // kept when another step is opened from the top
+      st.layout = places;
+      return h('div', places.el, nav(() => { if (existing && onStart) return onStart(); st.existing = false; st.history = ''; st.redundancy = { data: 1, parity: 0 }; st.forms = []; go(0); }, button('Continue', () => {
+        const missing = formsProblem(places.forms);
         if (missing) return toast(missing, 'bad');
         go(1);
       })));
@@ -595,7 +590,7 @@ export function setupView(root, app, { replaceExisting = false, existing = false
         const missing = unfinished() || (!(isPass ? st.passphrase : st.recoveryInput) && 'Enter the passphrase or the recovery key first (step 2).');
         if (missing) return toast(missing, 'bad');
         st.result = await post('/api/setup', {
-          destinations: st.forms.map((f) => f.input()), redundancy: st.redundancy, existing: true, replace: replaceExisting,
+          destinations: st.forms.map((f) => f.input()), redundancy: st.layout?.redundancy || st.redundancy, existing: true, replace: replaceExisting,
           passphrase: isPass ? st.passphrase : '', recovery_key: isPass ? '' : st.recoveryInput,
           sources: st.sources, excludes: st.excludes, schedule: st.schedule, history: st.history || 'forever',
         });

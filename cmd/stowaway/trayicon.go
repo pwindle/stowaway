@@ -242,6 +242,8 @@ func trayLine(st *app.Status) string {
 		return trayProblem(st)
 	case trayProblem(st) != "":
 		return "needs a look. " + trayProblem(st)
+	case st.RestoreOnly:
+		return "Ready to get files back"
 	case st.Paused:
 		return "Scheduled backups are paused"
 	case st.LastBackup == nil:

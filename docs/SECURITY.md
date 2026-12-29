@@ -88,6 +88,12 @@ account, is enough to restore everything on another machine.
   `window` next to the settings. It only opens `https` addresses of other sites, and those in your browser.
 - **Settings files** hold no passphrase, password, or access key. They do name your folders, the storage, and the address
   for notifications, so do not publish them.
+- **Recovery kits** hold no passphrase and no recovery key. They say where the backup is, and hold a storage key only if
+  you enter one for it. Whoever finds a kit with a key can download the encrypted backup, but not open it. If that key can
+  also write, they could delete the backup, so the page tries it and warns. Settings that name a program or a file on
+  one computer are never put into a kit, and never taken out of one.
+- **Getting files back** (`restore_only`) refuses every write and deletion before it reaches the storage. It adds no key
+  for the computer there either; what opens the backup later is kept on that computer.
 - **Other backup programs.** The setup page looks whether Backblaze, Duplicati, or File History is here, for which it
   reads what they back up. It takes that over, and reads their logs, databases, or stored versions, only when you ask
   for it. Their files are never changed, nothing of them is sent, and the addresses, accounts, and passwords next to

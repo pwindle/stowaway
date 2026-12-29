@@ -98,6 +98,10 @@ func (a *App) startJob(kind, trigger string, work func(ctx context.Context, r *r
 		lock.unlock()
 		return nil, err
 	}
+	if cfg.RestoreOnly && kind != JobRestore {
+		lock.unlock()
+		return nil, errRestoreOnly
+	}
 	if trigger == "" {
 		trigger = "user"
 	}

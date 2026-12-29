@@ -66,6 +66,39 @@ func (s *Server) apiRoutes() http.Handler {
 		}
 		return read, nil
 	})
+	mux.HandleFunc("POST /api/kit", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Secrets map[string]map[string]string `json:"secrets"`
+		}
+		if err := decode(r, &q); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		unlimited(w)
+		k, err := s.svc.RecoveryKit(r.Context(), q.Secrets)
+		if err != nil {
+			var ds []app.DestinationInput
+			for _, v := range q.Secrets {
+				ds = append(ds, app.DestinationInput{Secrets: v})
+			}
+			s.fail(w, r, err, secretsOf(ds...)...)
+			return
+		}
+		writeJSON(w, http.StatusOK, k)
+	})
+	handle("POST /api/kit/read", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var q struct {
+			Text string `json:"text"`
+		}
+		if err := decode(r, &q); err != nil {
+			return nil, err
+		}
+		k, err := app.ParseKit(q.Text)
+		if err != nil {
+			return nil, badRequest("%s.", sentence(err.Error()))
+		}
+		return k, nil
+	})
 	handle("GET /api/storage-types", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return list(storage.Types()), nil
 	})
@@ -151,15 +184,22 @@ func (s *Server) apiRoutes() http.Handler {
 	})
 
 	mux.HandleFunc("POST /api/test-destination", func(w http.ResponseWriter, r *http.Request) {
-		var d app.DestinationInput
-		if err := decode(r, &d); err != nil {
+		var q struct {
+			app.DestinationInput
+			ReadOnly bool `json:"read_only"`
+		}
+		if err := decode(r, &q); err != nil {
 			s.fail(w, r, err)
 			return
 		}
 		unlimited(w)
-		exists, err := s.svc.TestDestination(r.Context(), d)
+		look := s.svc.TestDestination
+		if q.ReadOnly {
+			look = s.svc.FindBackup
+		}
+		exists, err := look(r.Context(), q.DestinationInput)
 		if err != nil {
-			s.fail(w, r, err, secretsOf(d)...)
+			s.fail(w, r, err, secretsOf(q.DestinationInput)...)
 			return
 		}
 		writeJSON(w, http.StatusOK, struct {

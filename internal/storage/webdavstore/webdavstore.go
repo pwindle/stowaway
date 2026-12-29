@@ -96,6 +96,9 @@ func open(ctx context.Context, cfg storage.Config) (storage.Backend, error) {
 	// Fail fast, creating the last folder of the address if needed.
 	entries, err := s.propfind(ctx, u, "0", "the folder")
 	if errors.Is(err, errMissing) {
+		if expect, _ := strconv.ParseBool(cfg.Get("expect_existing")); expect {
+			return bad("there is no folder " + s.Location())
+		}
 		res, err := s.do(ctx, "MKCOL", u, nil, nil)
 		if err != nil {
 			return nil, err

@@ -3,6 +3,7 @@ package repo
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -247,8 +248,15 @@ func Open(ctx context.Context, b storage.Backend, o OpenOptions) (*Repo, error) 
 	} else if err != nil {
 		return nil, err
 	}
-	slots, err := loadSlots(ctx, b)
-	if err != nil {
+	var slots []*crypto.Slot
+	if own, slot, ok := strings.Cut(secret, "."); ok && kind == crypto.SlotDevice {
+		s := new(crypto.Slot)
+		js, err := base64.RawURLEncoding.DecodeString(slot)
+		if err != nil || json.Unmarshal(js, s) != nil {
+			return nil, crypto.ErrWrongSecret
+		}
+		secret, slots = own, []*crypto.Slot{s}
+	} else if slots, err = loadSlots(ctx, b); err != nil {
 		return nil, err
 	}
 	var slotErr error
@@ -366,6 +374,22 @@ func (r *Repo) AddDevice(ctx context.Context, label string) (secret string, k Ke
 	secret = crypto.NewDeviceSecret()
 	k, err = r.addSlot(ctx, crypto.SlotDevice, secret, label, crypto.KDF{})
 	return secret, k, err
+}
+
+// LocalDevice is AddDevice without writing to the storage: the key slot is part
+// of the secret. So it works with credentials that can only read, but it is not
+// among the Keys, and only changing those credentials revokes it.
+func (r *Repo) LocalDevice(label string) (secret string, err error) {
+	secret = crypto.NewDeviceSecret()
+	s, err := crypto.NewSlot(r.master, crypto.SlotDevice, secret, label, crypto.KDF{}, r.now())
+	if err != nil {
+		return "", err
+	}
+	js, err := json.Marshal(s)
+	if err != nil {
+		return "", err
+	}
+	return secret + "." + base64.RawURLEncoding.EncodeToString(js), nil
 }
 
 // AddRecoveryKey creates an additional recovery key.

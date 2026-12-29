@@ -62,7 +62,9 @@ func (c *cli) status(f *flags, args []string) error {
 		c.say("Stowaway is not set up on this computer. Run \"stowaway setup\".")
 		return nil
 	}
-	if st.Healthy {
+	if st.RestoreOnly {
+		c.say("This computer only gets files back. It is not backed up, and changes nothing in the backup.")
+	} else if st.Healthy {
 		c.say("Backups are healthy.")
 	} else {
 		c.say("Backups need attention.")
@@ -80,6 +82,9 @@ func (c *cli) status(f *flags, args []string) error {
 		}
 	}
 	c.describeStorage(st)
+	if st.RestoreOnly {
+		return nil
+	}
 	c.describeCopies(st.Copies)
 	if b := st.LastBackup; b != nil {
 		c.say("Last backup:   %s, %d files, %s", formatTime(b.Time), b.Stats.Files, formatSize(b.Stats.Bytes))

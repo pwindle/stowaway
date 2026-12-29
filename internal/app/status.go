@@ -35,6 +35,7 @@ func (a *App) Status(ctx context.Context) (*Status, error) {
 	}
 	st := a.loadState()
 	now := a.now()
+	s.RestoreOnly = cfg.RestoreOnly
 	s.Configured, s.Simple, s.Redundancy, s.Paused = true, cfg.Simple, cfg.Redundancy, st.Paused
 	down := maps.Clone(st.Down)
 	if down == nil {
@@ -82,6 +83,8 @@ func (a *App) Status(ctx context.Context) (*Status, error) {
 		interval = 24 * time.Hour
 	}
 	switch {
+	case cfg.RestoreOnly:
+		// nothing is expected of this computer
 	case st.LastSuccess.IsZero():
 		add(ProblemNeverBackedUp, "Nothing has been backed up from this computer yet.")
 	case now.Before(st.LastSuccess.Add(-staleMinimum)):

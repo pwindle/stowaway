@@ -99,7 +99,7 @@ func since(now, t time.Time) time.Duration {
 
 // dueJob is the job the schedule should start now, or "".
 func dueJob(cfg Config, st state, now time.Time) string {
-	if st.Paused {
+	if st.Paused || cfg.RestoreOnly {
 		return ""
 	}
 	if next := nextBackup(cfg.Schedule, st, now); !next.IsZero() && !next.After(now) {

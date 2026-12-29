@@ -10,6 +10,7 @@ import { historyView, takeOut } from '../history.js';
 import { copyRow, syncCopy, addCopyDialog } from '../copies.js';
 import { scheduleEditor, historyName } from './setup.js';
 import { updatesView } from '../updates.js';
+import { kitDialog } from '../kit.js';
 import { exportSettings, importSettings } from '../settingsfile.js';
 
 const DAY = 864e11; // nanoseconds
@@ -120,7 +121,7 @@ export function settingsView(root, app, [anchor, target]) {
             d.secret_keys?.length > 0 && type && button('Update sign-in details', () => credentials(d, type), 'small quiet'),
             redundant && button('Replace…', () => replaceOne(d.name), 'small quiet', { 'aria-label': `Replace ${d.name}` })));
       })),
-      !cfg.simple && h('p', { class: 'muted' }, 'To change provider, use ', h('a', { href: '#/cost' }, 'Move on the Cost page'), '. It copies your history across.'));
+      !cfg.simple && !cfg.restore_only && h('p', { class: 'muted' }, 'To change provider, use ', h('a', { href: '#/cost' }, 'Move on the Cost page'), '. It copies your history across.'));
     destinations.id = 'storage';
 
     // Old backups keep what is left out from now on, and it costs until they go.
@@ -212,11 +213,21 @@ export function settingsView(root, app, [anchor, target]) {
       h('div', { class: 'actions' },
         action('Save settings to a file', exportSettings, 'quiet'),
         action('Use settings from a file…', async () => { if (await importSettings()) { await app.refresh(); app.go(location.hash); } }, 'quiet')));
+    const kit = section('Recovery kit',
+      h('p', 'If this computer is lost, the kit says where your backup is. With it and your passphrase, any computer can get your files back. Keep it somewhere else.'),
+      h('div', { class: 'actions' }, button('Make a recovery kit', kitDialog, 'quiet')));
+    if (cfg.restore_only) {
+      return h('div',
+        section('This computer', h('p', 'It only gets files back, and changes nothing in the backup.'),
+          h('div', { class: 'actions' }, button('Back up this computer, too…', () => app.go('#/setup'), 'quiet'))),
+        destinations, section('Updates', updates));
+    }
     if (cfg.simple && !goal) {
       return h('div',
         folders,
         section('Starting by itself', auto),
         destinations,
+        kit,
         section('Updates', updates),
         section('More settings',
           h('p', 'You see the simple view, with only what most people need. Everything else works by itself with good choices.'),
@@ -251,6 +262,7 @@ export function settingsView(root, app, [anchor, target]) {
       notifications,
       destinations,
       copies,
+      kit,
       section('Updates', updates),
       section('Keys', h('p', 'Each of these can open the backup on its own.'), keys),
       file,

@@ -144,10 +144,14 @@ func open(ctx context.Context, cfg storage.Config) (storage.Backend, error) {
 		return nil, storage.Permanent(err)
 	}
 	s.verify = verify
+	expect, _ := strconv.ParseBool(cfg.Get("expect_existing"))
 	// Fail fast: connect once and make sure the folder is usable.
 	err = s.with(ctx, func(c *conn) error {
 		fi, err := c.sftp.Stat(s.root)
 		if errors.Is(err, os.ErrNotExist) {
+			if expect {
+				return storage.Permanent(fmt.Errorf("sftp: there is no folder %s", s.root))
+			}
 			if err := c.sftp.MkdirAll(s.root); err != nil {
 				return classify("create folder", s.root, err)
 			}

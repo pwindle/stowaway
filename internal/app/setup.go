@@ -157,6 +157,25 @@ func (a *App) TestDestination(ctx context.Context, d DestinationInput) (exists b
 	return exists, nil
 }
 
+// FindBackup looks for a Stowaway backup without writing anything, so that
+// credentials that can only read are enough.
+func (a *App) FindBackup(ctx context.Context, d DestinationInput) (exists bool, err error) {
+	d, err = a.resolve(d)
+	if err != nil {
+		return false, err
+	}
+	b, err := openToRead(ctx, d)
+	if err != nil {
+		return false, err
+	}
+	b = storage.WithRetry(b, storage.RetryOptions{Attempts: 2})
+	defer b.Close()
+	if exists, err = repo.Exists(ctx, b); err != nil {
+		return false, fmt.Errorf("destination %q: %w", d.Name, redact(err, d.Secrets))
+	}
+	return exists, nil
+}
+
 // objectsAt lists the repository objects of one destination.
 func objectsAt(ctx context.Context, d DestinationInput) (map[string]bool, error) {
 	b, err := openBackend(ctx, d, false)
@@ -212,7 +231,12 @@ func checkSetup(r *SetupRequest) error {
 	if err := validateLayout(dests, r.Redundancy); err != nil {
 		return err
 	}
-	if err := validateSources(r.Sources); err != nil {
+	if r.RestoreOnly {
+		if !r.Existing {
+			return errors.New("there is nothing to get back from a new backup")
+		}
+		r.Sources, r.Excludes, r.Schedule, r.History = nil, nil, Schedule{Mode: ScheduleManual}, KeepHistory
+	} else if err := validateSources(r.Sources); err != nil {
 		return err
 	}
 	for _, p := range r.Excludes {
@@ -268,7 +292,11 @@ func (a *App) Setup(ctx context.Context, req SetupRequest) (result *SetupResult,
 
 	found, unreachable := 0, 0
 	for _, d := range req.Destinations {
-		exists, err := a.TestDestination(ctx, d)
+		look := a.TestDestination
+		if req.RestoreOnly {
+			look = a.FindBackup
+		}
+		exists, err := look(ctx, d)
 		if err != nil {
 			// A redundant backup can be connected to with a member missing.
 			if req.Existing && unreachable < req.Redundancy.Parity && ctx.Err() == nil {
@@ -299,13 +327,13 @@ func (a *App) Setup(ctx context.Context, req SetupRequest) (result *SetupResult,
 			before = append(before, keys)
 		}
 	}
-	s, err := a.buildStack(ctx, req.Destinations, req.Redundancy, stackOptions{strict: !req.Existing, fresh: anyDestination})
+	s, err := a.buildStack(ctx, req.Destinations, req.Redundancy, stackOptions{strict: !req.Existing, fresh: anyDestination, read: req.RestoreOnly})
 	if err != nil {
 		return nil, err
 	}
 	defer s.backend.Close()
 	for i, m := range s.members {
-		if _, down := s.down[m.name]; !down {
+		if _, down := s.down[m.name]; !down && !req.RestoreOnly {
 			if err := distinct(ctx, m, s.members[i+1:]); err != nil {
 				return nil, err
 			}
@@ -330,7 +358,7 @@ func (a *App) Setup(ctx context.Context, req SetupRequest) (result *SetupResult,
 	var r *repo.Repo
 	if req.Existing {
 		r, err = repo.Open(ctx, s.backend, repo.OpenOptions{
-			Unlock: repo.Unlock{Passphrase: req.Passphrase, RecoveryKey: req.RecoveryKey},
+			Unlock: repo.Unlock{Passphrase: req.Passphrase, RecoveryKey: req.RecoveryKey}, ReadOnly: req.RestoreOnly,
 		})
 	} else {
 		undo = append(undo, func(ctx context.Context) error {
@@ -354,12 +382,21 @@ func (a *App) Setup(ctx context.Context, req SetupRequest) (result *SetupResult,
 	if host == "" {
 		host = "this computer"
 	}
-	device, info, err := r.AddDevice(ctx, host)
-	if err != nil {
-		return nil, fmt.Errorf("adding a key for this computer: %w", err)
+	var device string
+	if req.RestoreOnly {
+		if device, err = r.LocalDevice(host); err != nil {
+			return nil, fmt.Errorf("making a key for this computer: %w", err)
+		}
+	} else {
+		var info repo.KeyInfo
+		if device, info, err = r.AddDevice(ctx, host); err != nil {
+			return nil, fmt.Errorf("adding a key for this computer: %w", err)
+		}
+		if req.Existing {
+			undo = append(undo, func(ctx context.Context) error { return r.RemoveKey(ctx, info.ID) })
+		}
 	}
 	if req.Existing {
-		undo = append(undo, func(ctx context.Context) error { return r.RemoveKey(ctx, info.ID) })
 		snaps, err := r.Snapshots(ctx)
 		if err != nil {
 			return nil, err
@@ -368,7 +405,7 @@ func (a *App) Setup(ctx context.Context, req SetupRequest) (result *SetupResult,
 	}
 
 	cfg := defaultConfig()
-	cfg.Simple = req.Simple
+	cfg.Simple, cfg.RestoreOnly = req.Simple, req.RestoreOnly
 	cfg.RepoID = res.RepoID
 	cfg.SecretRef = res.RepoID + "." + crypto.RandomHex(4)
 	cfg.Redundancy = req.Redundancy
@@ -448,7 +485,7 @@ func (a *App) forgetLogins(ref string, places []Destination) error {
 // Other credentials can lead to other storage.
 func (a *App) sameBackup(ctx context.Context, cfg Config, d DestinationInput) error {
 	different := errors.New("these credentials lead to a different backup")
-	b, err := openBackend(ctx, d, true)
+	b, err := openToRead(ctx, d)
 	if err != nil {
 		return err
 	}
@@ -526,7 +563,11 @@ func (a *App) UpdateSecrets(ctx context.Context, destination string, secrets map
 	if err != nil {
 		return err
 	}
-	exists, err := a.TestDestination(ctx, d)
+	look := a.TestDestination
+	if cfg.RestoreOnly {
+		look = a.FindBackup
+	}
+	exists, err := look(ctx, d)
 	if err != nil {
 		return err
 	}

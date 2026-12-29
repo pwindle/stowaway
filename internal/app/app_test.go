@@ -12,7 +12,6 @@ import (
 	_ "time/tzdata"
 
 	"stowaway/internal/repo"
-	"stowaway/internal/storage"
 )
 
 func TestConfig(t *testing.T) {
@@ -493,8 +492,6 @@ func TestSummaries(t *testing.T) {
 // a "cheap archive" plan would be billed at the standard price.
 func TestPlanSettingsAreApplied(t *testing.T) {
 	a := newApp(t, t.TempDir())
-	storage.Register(storage.Type{Name: "s3", Fields: []storage.Field{{Key: "endpoint"}, {Key: "region"}, {Key: "bucket"}, {Key: "storage_class"}},
-		Open: func(context.Context, storage.Config) (storage.Backend, error) { return storage.NewMem(), nil }})
 	d, err := a.resolve(DestinationInput{Destination: Destination{Name: "x", PlanID: "aws-glacier-ir", Type: "s3",
 		Params: map[string]string{"bucket": "b", "region": "eu-west-1"}}})
 	if err != nil || d.Params["storage_class"] != "GLACIER_IR" || d.Params["endpoint"] != "s3.eu-west-1.amazonaws.com" {

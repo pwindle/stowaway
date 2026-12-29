@@ -741,6 +741,11 @@ func TestOpen(t *testing.T) {
 	if len(f.buckets) != 0 {
 		t.Fatal("bucket created although create_bucket is false")
 	}
+	_, err = open(ctx, f.config(map[string]string{"create_bucket": "true", "expect_existing": "true"}), nil)
+	wantPermanent(t, err)
+	if len(f.buckets) != 0 {
+		t.Fatal("bucket created while looking for an existing backup")
+	}
 
 	b, err := storage.Open(ctx, f.config(map[string]string{"prefix": "p"}))
 	if err != nil {

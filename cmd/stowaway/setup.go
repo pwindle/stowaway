@@ -23,7 +23,8 @@ type setupOptions struct {
 	dest                           destFlags
 	sources, excludes              list
 	nonInteractive, existing       bool
-	replace                        bool
+	replace, restoreOnly           bool
+	kit                            string
 	passphrase, recovery           string // env: or file: references
 	history, copyTo                string
 	fromBackblaze                  bool
@@ -72,6 +73,8 @@ func (c *cli) setup(f *flags, args []string) error {
 	f.Var(&o.excludes, "exclude", "a `pattern` to leave out (repeatable)")
 	f.BoolVar(&o.nonInteractive, "non-interactive", false, "never ask; take everything from flags")
 	f.BoolVar(&o.existing, "existing", false, "connect to a backup that already exists")
+	f.BoolVar(&o.restoreOnly, "restore-only", false, "connect to an existing backup only to get files back; nothing in it is changed")
+	f.StringVar(&o.kit, "kit", "", "with --restore-only, a recovery kit `file` that says where the backup is")
 	f.BoolVar(&o.replace, "replace", false, "replace the current setup of this computer")
 	f.StringVar(&o.passphrase, "passphrase", "", "the passphrase as `env:NAME or file:PATH`")
 	f.StringVar(&o.recovery, "recovery-key", "", "with --existing, the recovery key as `env:NAME or file:PATH`")
@@ -122,6 +125,15 @@ func (c *cli) setup(f *flags, args []string) error {
 			return err
 		}
 	}
+	if o.kit != "" && !o.restoreOnly {
+		return usagef("--kit goes with --restore-only.")
+	}
+	if o.restoreOnly {
+		if len(o.sources) > 0 || o.from != "" || o.copyTo != "" {
+			return usagef("With --restore-only this computer is not backed up: leave out --source, --from and --copy-to.")
+		}
+		return c.setupRestore(&o)
+	}
 	if !o.nonInteractive && !c.inTTY {
 		return usagef("setup asks questions and needs a terminal. For scripts use --non-interactive.")
 	}
@@ -151,6 +163,117 @@ func (c *cli) setup(f *flags, args []string) error {
 		return c.setupScripted(a, cat, &o, schedule)
 	}
 	return c.wizard(a, cat, &o, schedule)
+}
+
+// setupRestore connects to an existing backup to get files back.
+func (c *cli) setupRestore(o *setupOptions) error {
+	if o.passphraseValue != "" && o.recoveryValue != "" {
+		return usagef("Give either --passphrase or --recovery-key.")
+	}
+	cat, err := pricing.Load()
+	if err != nil {
+		return err
+	}
+	var dests []app.DestinationInput
+	if o.kit != "" {
+		b, err := os.ReadFile(c.abs(o.kit))
+		if err != nil {
+			return err
+		}
+		k, err := app.ParseKit(string(b))
+		if err != nil {
+			return err
+		}
+		dests, o.data, o.parity = k.Destinations, k.Redundancy.Data, k.Redundancy.Parity
+		// Flags add what is not in the kit, in the same order.
+		for i, s := range o.dest.specs {
+			if i >= len(dests) || s.plan != "" || s.typ != "" {
+				return usagef("The kit says where the backup is; only add --param and --secret to it.")
+			}
+			for key, v := range s.params {
+				dests[i].Params[key] = v
+			}
+			for key, ref := range s.secrets {
+				if dests[i].Secrets[key], err = c.readSecret(ref); err != nil {
+					return err
+				}
+			}
+		}
+	} else {
+		if len(o.dest.specs) != o.data+o.parity {
+			return usagef("Say where the backup is with --kit, or with --plan or --type.")
+		}
+		if dests, err = c.buildDestinations(cat, o.dest.specs); err != nil {
+			return err
+		}
+	}
+	if o.passphraseValue == "" && o.recoveryValue == "" {
+		if o.nonInteractive || !c.inTTY {
+			return usagef("Give the passphrase with --passphrase, or the recovery key with --recovery-key.")
+		}
+		if o.passphraseValue, err = c.askSecret("Passphrase"); err != nil {
+			return err
+		}
+	}
+	a, err := c.open(false)
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	req := o.request(dests, nil, app.Schedule{})
+	req.Existing, req.RestoreOnly = true, true
+	res, err := a.Setup(c.ctx, req)
+	if err != nil {
+		return fmt.Errorf("%w%s", err, hostKeyHint(err))
+	}
+	out := setupOutput{RepoID: res.RepoID, Snapshots: res.Snapshots}
+	for _, d := range dests {
+		out.Destinations = append(out.Destinations, d.Name)
+	}
+	if o.asJSON {
+		return c.printJSON(out)
+	}
+	c.say("Connected. There are %d backups. This computer only reads them.", res.Snapshots)
+	c.say("Get everything back with \"stowaway restore --to <folder> /\", or look around with \"stowaway ls\".")
+	return nil
+}
+
+func (c *cli) kit(f *flags, args []string) error {
+	asJSON := f.Bool("json", false, "print the kit as JSON")
+	pos, err := f.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) > 1 {
+		return usagef("Give at most one file to write the kit to.")
+	}
+	a, err := c.open(true)
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	k, err := a.RecoveryKit(c.ctx, nil)
+	if err != nil {
+		return err
+	}
+	if len(pos) == 1 {
+		file, err := os.OpenFile(c.abs(pos[0]), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // never over something else
+		if err != nil {
+			return err
+		}
+		_, err = file.WriteString(k.Text)
+		if err := errors.Join(err, file.Close()); err != nil {
+			return err
+		}
+		c.note("Saved the recovery kit to %s. Your passphrase is not in it: keep that, too.", escape(pos[0]))
+	}
+	if *asJSON {
+		return c.printJSON(k)
+	}
+	if len(pos) == 0 {
+		c.say("%s", strings.ReplaceAll(k.Text, "\r\n", "\n"))
+	}
+	return nil
 }
 
 type setupOutput struct {

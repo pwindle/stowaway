@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -187,6 +188,9 @@ func open(ctx context.Context, cfg storage.Config, tune func(*http.Transport)) (
 		location:  fmt.Sprintf("s3://%s/%s (%s%s)", bucket, strings.TrimSuffix(prefix, "/"), scheme, host),
 		secrets:   []string{secretKey, accessKey},
 		stall:     defaultStall,
+	}
+	if expect, _ := strconv.ParseBool(get("expect_existing")); expect {
+		create = false
 	}
 	if err := b.check(ctx, region, create); err != nil {
 		b.Close()

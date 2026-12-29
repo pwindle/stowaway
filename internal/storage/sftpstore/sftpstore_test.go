@@ -408,3 +408,16 @@ func TestLeftoverTempAndListReentry(t *testing.T) {
 		}
 	}
 }
+
+func TestExpectExisting(t *testing.T) {
+	s := newServer(t)
+	look := map[string]string{"expect_existing": "true"}
+	if _, err := s.open(look); err == nil {
+		t.Fatal("opened a folder that does not exist")
+	}
+	if _, err := os.Stat(filepath.Join(s.dir, "repo")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the folder was created", err)
+	}
+	s.mustOpen(nil)
+	s.mustOpen(look)
+}

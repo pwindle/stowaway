@@ -616,6 +616,66 @@ const load = (name) => import(pathToFileURL(join(process.argv[2], name)));
   Object.assign(answers, before);
 }
 
+// Getting files back asks only for what the kit does not hold, and never for a write.
+{
+  const { startView } = await load('views/simple.js');
+  const before = { ...answers };
+  answers['GET /api/suggest'] = { sources: [], history: [] };
+  answers['GET /api/storage-types'] = [{ name: 's3', title: 'S3', fields: [{ key: 'bucket', label: 'Bucket', required: true }, { key: 'access_key', label: 'Access key ID', required: true, secret: true }] }];
+  answers['POST /api/kit/read'] = { repo_id: 'r', host: 'PC', made: '2026-12-01T10:00:00Z', redundancy: { data: 1, parity: 0 }, destinations: [{ name: 'cloud', plan_id: 'b2', type: 's3', params: { bucket: 'mine' }, secrets: { access_key: 'reader' } }], copies: [] };
+  answers['POST /api/test-destination'] = { ok: true, exists: true };
+  answers['POST /api/setup'] = { repo_id: 'r', snapshots: 3 };
+  document.body.replaceChildren();
+  const root = new Node('main'), went = [];
+  startView(root, { guard() {}, unguard() {}, wizardDone() {}, go: (h) => went.push(h) });
+  await press(root, 'Get my files back');
+  await press(root, 'Continue');
+  assert.match(root.text, /Open your recovery kit or paste its code first/);
+  const code = find(root, (n) => n.tag === 'textarea')[0];
+  code.value = 'STOWAWAY-KIT-1:x.';
+  code.dispatchEvent(new Event('input'));
+  await settle();
+  assert.deepEqual(last('POST /api/kit/read'), { text: 'STOWAWAY-KIT-1:x.' });
+  assert.match(root.text, /This is the kit of PC/);
+  await press(root, 'Continue');
+  await settle();
+  const tried = last('POST /api/test-destination');
+  assert.deepEqual([tried.read_only, tried.params.bucket, tried.secrets.access_key], [true, 'mine', 'reader']);
+  const pass = find(root, (n) => n.tag === 'input' && n.attrs.type === 'password')[0];
+  pass.value = 'the words';
+  pass.dispatchEvent(new Event('input'));
+  await press(root, 'Open the backup');
+  await settle();
+  const made = last('POST /api/setup');
+  assert.deepEqual([made.restore_only, made.existing, made.passphrase, made.sources, made.schedule], [true, true, 'the words', [], { mode: 'manual' }]);
+  assert.match(root.text, /3 backup points/);
+  await press(root, 'Choose files');
+  assert.deepEqual(went, ['#/files']);
+
+  // The kit says when its key could delete the backup.
+  const { kitDialog } = await load('kit.js');
+  const place = { name: 'cloud', type: 's3', title: 'Backblaze B2', rows: [{ label: 'Bucket', value: 'mine' }], needs: ['Access key ID'], has_key: false, can_write: false };
+  const kit = { code: 'STOWAWAY-KIT-1:x.', text: 't', repo_id: 'abc', host: 'PC', made: '2026-12-01T10:00:00Z', redundancy: { data: 1, parity: 0 }, places: [place], copies: [], qr: { size: 21, path: 'M0 0h1v1H0z' } };
+  answers['POST /api/kit'] = ({ secrets }) => (secrets.cloud ? { ...kit, places: [{ ...place, needs: [], has_key: true, can_write: true }] } : kit);
+  kitDialog();
+  await settle();
+  assert.match(document.body.text, /Not in this kit[^]*STOWAWAY-KIT-1:x\./);
+  assert.doesNotMatch(document.body.text, /do more than read/);
+  const key = find(document.body, (n) => n.tag === 'input' && n.attrs.type === 'password')[0];
+  key.value = 'writer';
+  key.dispatchEvent(new Event('input'));
+  await press(document.body, 'Test and add');
+  await settle();
+  assert.deepEqual(last('POST /api/kit'), { secrets: { cloud: { access_key: 'writer' } } });
+  assert.match(document.body.text, /This key can do more than read/);
+  await press(document.body, 'Leave the key out');
+  assert.deepEqual(last('POST /api/kit'), { secrets: {} });
+  assert.doesNotMatch(document.body.text, /do more than read/);
+  document.body.replaceChildren();
+  for (const k of Object.keys(answers)) delete answers[k];
+  Object.assign(answers, before);
+}
+
 // The calculator never says that it sets something, and compares with the own size.
 {
   const { whatIf, fromSlider, toSlider, lastWithin, placeMarks } = await load('whatif.js');

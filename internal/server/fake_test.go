@@ -143,6 +143,12 @@ func (f *fake) RestoreRemoved(_ context.Context, ids []string) error {
 func (f *fake) Pin(_ context.Context, id string, on bool) error {
 	return f.call(fmt.Sprintf("Pin %s %v", id, on))
 }
+func (f *fake) FindBackup(_ context.Context, d app.DestinationInput) (bool, error) {
+	return true, f.call("FindBackup " + d.Name)
+}
+func (f *fake) RecoveryKit(_ context.Context, secrets map[string]map[string]string) (*app.Kit, error) {
+	return &app.Kit{Code: "code"}, f.call(fmt.Sprintf("RecoveryKit %d", len(secrets)))
+}
 func (f *fake) CanScanFast([]string) bool { return true }
 
 func (f *fake) ForgetFastScan() {}

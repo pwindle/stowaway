@@ -111,7 +111,11 @@ func (c *Config) validate() error {
 	if err := validatePlaces(c.places()); err != nil {
 		return err
 	}
-	if err := validateSources(c.Sources); err != nil {
+	if c.RestoreOnly {
+		if len(c.Sources) > 0 || c.Schedule.Mode != ScheduleManual || len(c.Copies) > 0 {
+			return errRestoreOnly
+		}
+	} else if err := validateSources(c.Sources); err != nil {
 		return err
 	}
 	if err := c.Schedule.validate(); err != nil {
@@ -255,6 +259,7 @@ func (a *App) editConfig(edit func(cur Config) (Config, error)) error {
 func (a *App) UpdateConfig(c Config) error {
 	err := a.editConfig(func(cur Config) (Config, error) {
 		c.Version, c.RepoID, c.SecretRef = cur.Version, cur.RepoID, cur.SecretRef
+		c.RestoreOnly = cur.RestoreOnly
 		c.Destinations, c.Redundancy, c.Copies = cur.Destinations, cur.Redundancy, cur.Copies
 		c.Schedule = withScheduleDefaults(c.Schedule)
 		return c, nil

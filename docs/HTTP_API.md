@@ -57,11 +57,13 @@ For `host_key` there is also `"fingerprint": "SHA256:..."` and `"host"`, so that
 | GET /api/backup-apps/{id} | | backupapp.Settings: the folders and exclusions of that app, `own` being those that the user added; 404 if there is none |
 | GET /api/backup-apps/{id}/progress | | `{"done":n,"total":n}`: how many bytes of the records the request below has read; the total is 0 while it is not known, and both are if none runs |
 | POST /api/backup-apps/{id}/history | `{"sources":[..],"excludes":[..]}` (no sources: all that the app has) | backupapp.History, from the records of the app: `old_versions` has the bytes that old versions would take at most, one number per entry of `history` in `/api/suggest`. Can take a minute |
-| POST /api/test-destination | app.DestinationInput | `{"ok": true, "exists": false}` |
+| POST /api/test-destination | app.DestinationInput, and `"read_only": true` to write nothing there | `{"ok": true, "exists": false}` |
+| POST /api/kit | `{"secrets": {"<destination>": {..}}}`: sign-in details to include, best ones that can only read. They are tried out first. May be empty | app.Kit: the recovery kit |
+| POST /api/kit/read | `{"text": ".."}`, the code of a kit or the whole file | app.KitContents. Nothing is contacted |
 | POST /api/passphrase | `{"entropy":".."}` | `{"passphrase":".."}`: another suggestion. `entropy`, anything hard to guess, is mixed into the random numbers of the system; it may be missing |
 | GET /api/settings-file | | app.SettingsFile: the settings of this computer to keep or take elsewhere, without secrets |
 | POST /api/settings-file | app.SettingsFile | `{"settings": app.Config, "missing": [..]}`: checked, but nothing is changed. `missing` are folders that this computer does not have |
-| POST /api/setup | app.SetupRequest (`entropy` is mixed into the new keys) | app.SetupResult |
+| POST /api/setup | app.SetupRequest (`entropy` is mixed into the new keys; `restore_only` with `existing` writes nothing to the storage) | app.SetupResult |
 | PUT /api/destinations/{name}/secrets | `{"secrets": {..}}` | `{"ok": true}` |
 | GET /api/cost | | app.CostReport |
 | GET /api/jobs | | []app.Job |

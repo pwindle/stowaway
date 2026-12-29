@@ -57,7 +57,7 @@ whenLocked(() => {
 });
 
 function drawNav(name) {
-  const more = ['cost', 'activity'], few = app.status.simple && !more.includes(name);
+  const more = ['cost', 'activity'], few = (app.status.simple || app.status.restore_only) && !more.includes(name);
   replace(nav, Object.entries(routes).filter(([key]) => !few || !more.includes(key)).map(([key, [label]]) =>
     h('a', { href: `#/${key}`, 'aria-current': key === (routes[name] ? name : '') ? 'page' : null }, label)));
 }

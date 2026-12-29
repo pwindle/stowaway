@@ -173,8 +173,21 @@ Every command explains itself with `-h`.
 What keeps files in the backup ignores upper and lower case on every system. What leaves files out does so on Windows and
 macOS only.
 
-**A new computer:** choose *connect to an existing backup* in the setup, with the same storage
-credentials and your passphrase or recovery key.
+**If this computer is lost:** make a recovery kit now, in the setup or in Settings (`stowaway kit kit.txt`). It is one page
+with a QR code that says where the backup is, and never holds your passphrase. Keep it somewhere else, for example in a
+password manager. Then, on any computer, install Stowaway, choose *Get my files back*, open the kit, and enter your
+passphrase or recovery key. Nothing in the backup is changed, and storage keys that can only read are enough. Without a
+kit, enter the storage details yourself. In a terminal:
+
+```sh
+stowaway setup --restore-only --kit kit.txt --passphrase env:STOWAWAY_PASSPHRASE
+stowaway restore --to recovered /
+```
+
+Make a new kit after you move the backup to another provider. The passphrase stays the same.
+
+**A new computer that should also be backed up:** choose *connect to an existing backup* in the setup, with the same
+storage credentials and your passphrase or recovery key.
 
 ## How it is built
 

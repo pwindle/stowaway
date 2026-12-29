@@ -118,6 +118,9 @@ func (a *App) AddCopy(ctx context.Context, d DestinationInput) error {
 	if err != nil {
 		return err
 	}
+	if cfg.RestoreOnly {
+		return errRestoreOnly
+	}
 	if err := validatePlaces(append(cfg.places(), d.Destination)); err != nil {
 		return err
 	}
@@ -612,14 +615,20 @@ func (a *App) tidyCopy(ctx context.Context, cfg Config, main *openRepo, name str
 	return removed, writeJSON(path, ledgers)
 }
 
-// readOnly keeps a copy from being changed on its own: the main backup would
-// never learn of it.
-type readOnly struct{ storage.Backend }
+// readOnly refuses every change, saying why.
+type readOnly struct {
+	storage.Backend
+	why error
+}
 
-var errReadOnly = errors.New("only a copy of the backup can be reached now, and it cannot be changed")
+var (
+	// The main backup would never learn of a change to a copy.
+	errReadOnly    = errors.New("only a copy of the backup can be reached now, and it cannot be changed")
+	errRestoreOnly = errors.New("this computer is set up only to get files back, so it does not change the backup; to back up this computer too, set it up again")
+)
 
-func (readOnly) Put(context.Context, string, []byte) error { return storage.Permanent(errReadOnly) }
-func (readOnly) Delete(context.Context, string) error      { return storage.Permanent(errReadOnly) }
+func (r readOnly) Put(context.Context, string, []byte) error { return storage.Permanent(r.why) }
+func (r readOnly) Delete(context.Context, string) error      { return storage.Permanent(r.why) }
 
 // openFromCopy opens a copy for reading; name "" means whichever is there,
 // local ones first.
@@ -645,7 +654,7 @@ func (a *App) openFromCopy(ctx context.Context, cfg Config, name string) (*openR
 			errs = append(errs, err)
 			continue
 		}
-		s := &stack{backend: readOnly{b}, traffic: &storage.Stats{}, members: []member{{d.Name, b}}}
+		s := &stack{backend: readOnly{b, errReadOnly}, traffic: &storage.Stats{}, members: []member{{d.Name, b}}}
 		r, err := repo.Open(ctx, s.backend, repo.OpenOptions{
 			Unlock:    repo.Unlock{DeviceSecret: device},
 			CacheDir:  a.cacheDir(cfg.RepoID),
