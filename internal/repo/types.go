@@ -22,7 +22,7 @@ import (
 
 // Version is recorded in snapshots. The release tool sets it; it never changes
 // while running.
-var Version = "0.3.1"
+var Version = "0.3.2"
 
 var (
 	// ErrNoRepository means the destination holds no Stowaway repository.
