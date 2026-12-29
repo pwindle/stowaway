@@ -461,6 +461,7 @@ func (r *Repo) Prune(ctx context.Context, o PruneOptions) (*PruneResult, error) 
 	}
 	if _, err = r.loadIndex(ctx, true); err == nil {
 		r.updateMaps(ctx)
+		r.tidyNames(ctx, snaps)
 	}
 	return res, err
 }

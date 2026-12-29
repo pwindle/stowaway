@@ -62,42 +62,6 @@ func (r *Repo) List(ctx context.Context, snapshotID, p string) ([]Entry, error) 
 	return out, nil
 }
 
-// Search finds entries whose name contains query (case-insensitive), or matches
-// it if it contains * or ?. limit <= 0 means 1000.
-func (r *Repo) Search(ctx context.Context, snapshotID, query string, limit int) ([]Entry, error) {
-	if limit <= 0 {
-		limit = 1000
-	}
-	q := strings.ToLower(strings.TrimSpace(query))
-	if q == "" {
-		return nil, errors.New("the search is empty")
-	}
-	match := func(name string) bool { return strings.Contains(name, q) }
-	if strings.ContainsAny(q, "*?") {
-		if _, err := path.Match(q, ""); err != nil {
-			return nil, fmt.Errorf("search pattern %q: %w", query, err)
-		}
-		match = func(name string) bool { ok, _ := path.Match(q, name); return ok }
-	}
-	var out []Entry
-	err := r.at(ctx, r.withIndex, snapshotID, "/", func(idx *index, s *Snapshot, _ *node) error {
-		out = []Entry{}
-		return r.walkTree(ctx, idx, s.Tree, "/", func(dir string, n *node) (bool, error) {
-			if match(strings.ToLower(n.name())) {
-				out = append(out, n.entry(dir))
-				if len(out) >= limit {
-					return false, errStopWalk
-				}
-			}
-			return true, nil
-		})
-	})
-	if errors.Is(err, errStopWalk) {
-		err = nil
-	}
-	return out, err
-}
-
 // Versions lists the distinct versions of one path, newest first.
 func (r *Repo) Versions(ctx context.Context, p string) ([]FileVersion, error) {
 	snaps, err := r.Snapshots(ctx)

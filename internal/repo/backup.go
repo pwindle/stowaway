@@ -816,6 +816,9 @@ func (r *Repo) Backup(ctx context.Context, o BackupOptions) (*Snapshot, error) {
 	taken := r.backupTime(newest)
 
 	s := r.newSaver(ctx, idx, o.Uploads, o.DryRun, false)
+	if !o.DryRun {
+		s.listings = map[crypto.ID]*dirNames{}
+	}
 	cpus := min(runtime.GOMAXPROCS(0), 16)
 	readers := o.Readers
 	if readers <= 0 {
@@ -896,6 +899,7 @@ func (r *Repo) Backup(ctx context.Context, o BackupOptions) (*Snapshot, error) {
 		return nil, fmt.Errorf("writing the snapshot: %w", err)
 	}
 	r.updateMaps(ctx)
+	r.updateNames(ctx, idx, snap, s.listings)
 	return snap, nil
 }
 

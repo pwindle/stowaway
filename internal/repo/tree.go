@@ -116,6 +116,17 @@ func (t *tree) find(name string) *node {
 
 func (s *saver) saveTree(nodes []*node) (crypto.ID, error) {
 	sort.Slice(nodes, func(i, j int) bool { return nodes[i].name() < nodes[j].name() })
+	id, err := s.storeTree(nodes)
+	if err == nil && s.listings != nil {
+		names := namesOf(nodes)
+		s.mu.Lock()
+		s.listings[id] = names
+		s.mu.Unlock()
+	}
+	return id, err
+}
+
+func (s *saver) storeTree(nodes []*node) (crypto.ID, error) {
 	js, err := json.Marshal(tree{Nodes: nodes})
 	if err != nil {
 		return crypto.ID{}, err

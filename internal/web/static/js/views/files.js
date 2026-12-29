@@ -171,7 +171,9 @@ export function filesView(root, app, [sub] = []) {
       if (query) rows = await get(snapURL(snap.id, 'search', q({ q: query })), { signal });
       else if (opening && path === '/') { ({ path, rows } = await descend(ls)); drawCrumbs(); }
       else rows = await ls(path);
-      entries = (rows || []).sort((a, b) => (b.type === 'dir') - (a.type === 'dir') || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+      entries = rows || [];
+      // The best matches of a search come first already.
+      if (!query) entries.sort((a, b) => (b.type === 'dir') - (a.type === 'dir') || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
       replace(state,
         !entries.length && empty(query ? 'Nothing matches' : 'This folder is empty', query ? 'Try part of the name. A file that was not there yet may be in a later backup.' : 'It was empty at the time of this backup.'),
         query && entries.length >= 1000 && h('p', { class: 'muted' }, 'Showing the first 1,000 matches. Narrow the search to see others.'));
@@ -186,7 +188,7 @@ export function filesView(root, app, [sub] = []) {
   let timer;
   search.addEventListener('input', () => {
     clearTimeout(timer);
-    timer = setTimeout(() => { query = search.value.trim(); browse(); }, 300);
+    timer = setTimeout(() => { query = search.value.trim(); browse(); }, 120);
   });
 
   function choose(next) {

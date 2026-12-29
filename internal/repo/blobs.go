@@ -91,6 +91,7 @@ type saver struct {
 	pending   map[crypto.ID]struct{} // blobs of this run
 	unindexed []*packInfo            // uploaded, but in no index object yet
 	lastIndex time.Time
+	listings  map[crypto.ID]*dirNames // if not nil, the names in every folder that was saved
 
 	bytesNew, bytesUp atomic.Int64
 }

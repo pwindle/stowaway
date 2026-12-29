@@ -16,6 +16,7 @@ write an independent reader. The code is in `internal/crypto` and `internal/repo
 | `removed/<id>` | which snapshots were deleted on purpose, and what they were (JSON) | meta key |
 | `pins/<snapshot id>` | the snapshot with this ID is kept for good (JSON) | meta key |
 | `maps/<id>` | where blobs are, for reading in small parts. Can be missing | meta key |
+| `names/m1-<random>`, `names/p1-<half ID>` | the names in the newest snapshot of each computer, for searching. Can be missing | meta key |
 | `locks/<id>` | a running operation (JSON) | meta key |
 | `locks/init-<id>`, `locks/probe-<id>` | markers of setup and connection tests; ignore them | nothing |
 
@@ -33,7 +34,7 @@ KDF settings of the key slots. No names, no dates of files, no computer names.
   with a random nonce.
 - **Associated data** of a blob: `"blob\0" | kind | blob ID`. Of anything else:
   `"meta\0" | purpose | "\0" | name`, where purpose is `config`, `index`, `trash`,
-  `snapshot`, `lock`, `map`, `slot-info`, or `pack-header` (whose name is empty), and name is
+  `snapshot`, `lock`, `map`, `names`, `slot-info`, or `pack-header` (whose name is empty), and name is
   the last part of the object's key.
 - **Blob ID**: `HMAC-SHA-256(blob-id key, kind | plaintext)`. Kind is `d` (file data) or
   `t` (directory listing).
@@ -116,6 +117,25 @@ missing, damaged, or does not list the blob, use the index: maps are only made f
 After a backup or prune, a map is written for the index objects that no map covers. It takes in smaller ones, so there are only
 ever a few. A map that names an index object that is gone is out of date and is deleted.
 
+## Names
+
+To search by name, a device needs all names in a snapshot and nothing else. Each backup keeps those of the newest snapshot of
+its computer:
+
+```
+names/m1-<random>:   JSON {"host", "snapshot", "time", "tree", "parts": ["p1-...", ...]}
+names/p1-<half ID>:  uint32 length | records, compressed like a blob
+record:              type (1) | uvarint length | name
+```
+
+Type 0 is a folder with its full path, and the records after it are what is in it: 1 file, 2 folder, 3 link, 4 other. Folders are
+in the order of a walk from the top. A part ends after 2048 names or more, where a hash of folder and name says so, or after 32768.
+It is called after the first half of the blob ID (kind `n`) of its records. So a backup in which few names changed writes one
+or two new parts, and a device reads only those.
+
+A list is only valid for a snapshot with the same `tree`. If there is none, or a part is missing or damaged, read the listings
+instead. Sizes and dates are only in the listings.
+
 ## Chunking
 
 FastCDC with a gear table derived from the `chunker` subkey: entry `i` is the first
@@ -151,7 +171,7 @@ only has `old`: the IDs and when they were deleted. Those are forgotten after 3 
 
 ## Order of operations
 
-- **Backup** writes packs, then the index that lists them, then the snapshot, then maps.
+- **Backup** writes packs, then the index that lists them, then the snapshot, then maps and names.
 - **Delete snapshots** writes the record under `removed/`, then deletes the snapshots. Bringing one back writes the pin,
   then the snapshot, then takes it out of the record.
 - **Rewrite snapshots** (`trim`) writes the new listings and their index, compares every new snapshot with its original

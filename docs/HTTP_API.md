@@ -101,7 +101,7 @@ For `host_key` there is also `"fingerprint": "SHA256:..."` and `"host"`, so that
 | POST /api/snapshots/restore | `{"ids": [..]}` (full IDs) | `{"ok": true}`; brings them back and pins them |
 | POST /api/snapshots/{id}/pin | `{"on": true}` | `{"ok": true}`; keeps a snapshot whatever the policy says |
 | GET /api/snapshots/{id}/ls?path=/ | | []repo.Entry |
-| GET /api/snapshots/{id}/search?q= | | []repo.Entry |
+| GET /api/snapshots/{id}/search?q= | | []repo.Entry, the best matches first, at most 1000 |
 | GET /api/snapshots/{id}/file?path= | supports Range | the file, as an attachment |
 | GET /api/snapshots/{id}/zip?path=&path= | | a zip of the selected paths, streamed |
 | GET /api/snapshots/{id}/diff?with={older id} | | []repo.DiffEntry |

@@ -196,7 +196,7 @@ func clearLeftovers(ctx context.Context, set storage.Backend, m member, hasConfi
 	ours := hasConfig
 	err := m.backend.List(ctx, "", func(i storage.Info) error {
 		switch top, _, _ := strings.Cut(i.Key, "/"); top {
-		case "data", "index", "keys", "snapshots", "trash", "removed", "pins", "maps":
+		case "data", "index", "keys", "snapshots", "trash", "removed", "pins", "maps", "names":
 			if current[i.Key] {
 				ours = true // names are random, so this is no coincidence
 			} else {

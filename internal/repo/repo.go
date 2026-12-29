@@ -67,6 +67,9 @@ type Repo struct {
 	snaps    map[string]*Snapshot
 	badSnaps map[string]bool // already warned about
 
+	namesMu sync.Mutex
+	names   []*nameLoad // the last ones that were searched
+
 	packMu sync.Mutex
 	packs  map[crypto.ID]*packFetch
 }
@@ -789,7 +792,7 @@ func openCache(root, repoID string) (*cache, error) {
 		return nil, nil
 	}
 	c := &cache{dir: filepath.Join(root, repoID), root: root}
-	for _, d := range []string{"index", "trash", "snapshots", "removed", "packs", mapDir} {
+	for _, d := range []string{"index", "trash", "snapshots", "removed", "packs", mapDir, nameDir} {
 		if err := os.MkdirAll(filepath.Join(c.dir, d), 0o700); err != nil {
 			return nil, err
 		}

@@ -644,6 +644,7 @@ func (w *world) look(p *pc, thorough bool) {
 	for i := range snaps {
 		w.compare(p, &snaps[i])
 		w.compare(phone, &snaps[i])
+		w.searchAll(phone, &snaps[i])
 	}
 	w.count["thorough look"]++
 }
@@ -680,6 +681,31 @@ func (w *world) contents(p *pc, s *Snapshot) map[string]string {
 	}
 	walk(root)
 	return got
+}
+
+// searchAll checks that a search finds every file of a snapshot, and no other.
+func (w *world) searchAll(p *pc, s *Snapshot) {
+	root, err := SnapshotPath(s.Sources[0])
+	if err != nil {
+		w.fatal("%v", err)
+	}
+	list, err := p.r.Search(ctx, s.ID, "*", 1<<20)
+	if err != nil {
+		w.fatal("searching %s: %v", s.ID[:6], err)
+	}
+	n, want := 0, w.model[s.ID].files
+	for _, e := range list {
+		if e.Type == TypeDir {
+			continue
+		}
+		n++
+		if _, ok := want[strings.TrimPrefix(e.Path, root+"/")]; !ok {
+			w.fatal("a search in %s finds %s, which is not in it", s.ID[:6], e.Path)
+		}
+	}
+	if n != len(want) {
+		w.fatal("a search in %s finds %d files of %d", s.ID[:6], n, len(want))
+	}
 }
 
 func (w *world) compare(p *pc, s *Snapshot) {
